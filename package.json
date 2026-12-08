@@ -1,6 +1,6 @@
 {
   "name": "neo-project-manage",
-  "version": "3.3.0",
+  "version": "3.3.1",
   "private": true,
   "type": "module",
   "description": "项目与任务管理工具。支持 Agent 读取项目数据、创建任务。",
@@ -10,7 +10,7 @@
     "lib": "lib"
   },
   "scripts": {
-    "test": "node --test \"scripts/test/*.test.mjs\"",
+    "test": "node --test \"scripts/test/*.test.mjs\" && node scripts/audit/skill-doc-consistency.mjs",
     "build:v2": "node scripts/build-v2-app.mjs",
     "validate:v2": "node scripts/validate-v2-app.mjs",
     "migrate:v2": "node scripts/migrate-v1-to-v2-data.mjs"
