@@ -55,8 +55,9 @@ step("写入 index.js", () => {
 
 // 4) 运行期源码目录
 // 注意：routes/ 改名为 backend/，因为 v2 约定顶层 routes/*.js 与 ctx.routes.register() 互斥
-step("复制 lib/tools/mcp-server/backend/icons/docs", () => {
-  for (const dir of ["lib", "tools", "mcp-server", "icons", "docs"]) {
+step("复制 lib/tools/mcp-server/backend/icons/docs/skills", () => {
+  // skills/ 是 v2 App 自带技能目录，宿主从安装目录直接扫盘注册，manifest 不需要声明
+  for (const dir of ["lib", "tools", "mcp-server", "icons", "docs", "skills"]) {
     cp(path.join(ROOT, dir), path.join(OUT, dir));
   }
   cp(path.join(ROOT, "routes"), path.join(OUT, "backend"));

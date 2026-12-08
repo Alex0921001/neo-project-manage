@@ -257,3 +257,22 @@ test("R11-8：工具层 get_requirement / get_plan 不传 projectId 可查详情
   const reqText2 = (await getReq.execute({ requirementId: prefix }, toolCtx)).content[0].text;
   assert.ok(reqText2.includes("工具需求"), `get_requirement 短前缀应命中，实际: ${reqText2}`);
 });
+
+// ===== 5. create_task 参数拦截：放行宿主注入键，仍拦 schema 外的业务参数 =====
+test("create_task：context 等宿主注入键不报未知参数，done 仍被拦截", async () => {
+  const tool = await import("../../tools/create-task.js");
+  const proj = data.createProject({ name: "注入键项目" });
+
+  // 宿主调用 App 工具时会注入 context，不能被判成非法参数（回归 P0）
+  const ok = await tool.execute(
+    { projectId: proj.id, name: "宿主注入键任务", context: { sessionId: "s1", agentId: "a1" } },
+    toolCtx,
+  );
+  assert.match(ok.content[0].text, /宿主注入键任务/);
+
+  // schema 外的业务参数仍要拦，防 AI 传 done 被静默忽略
+  await assert.rejects(
+    () => tool.execute({ projectId: proj.id, name: "x", done: true }, toolCtx),
+    /未知参数: done/,
+  );
+});
