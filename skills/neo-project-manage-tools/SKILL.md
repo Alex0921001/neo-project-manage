@@ -5,7 +5,7 @@ description: 项目管理 App（neo-project-manage）125 个工具的参数索�
 
 # 项目管理工具索引
 
-App id `neo-project-manage-v2`，125 个工具。下面的表就是索引：**参数列只列必填字段**，标「无」的表示必填为空。可选字段用 `tool_search` 搜工具名看描述。
+App id `neo-project-manage-v2`，125 个工具。下面的表就是索引：**参数列只列必填字段**，标「无」的表示必填为空，`items[].content` 这种写法表示数组元素内的必填字段。
 
 ## 一、工具名被宿主截断成哈希
 
@@ -23,12 +23,12 @@ App id `neo-project-manage-v2`，125 个工具。下面的表就是索引：**�
 | `link` / `unli` | 各 2 | 关联 / 解除关联 |
 | `togg` | 2 | 勾选 / 退回验证项 |
 
-其余 15 个前缀各只对应一个工具：`ask_`(ask_project)、`clea`(clear_verification_group)、`conf`(confirm_annotations)、`conv`(convert_plan_to_task)、`gene`(generate_report)、`impo`(import_plan_file)、`mark`(mark_message_read)、`move`(move_project_file)、`read`(read_project_file)、`regi`(register_project_file)、`rena`(rename_verification_category)、`repo`(report_verification_result)、`rest`(restore_version)、`sear`(search_all)、`set_`(set_version_label)、`summ`(summarize_project)、`veri`(verify_assertion_items)。
+其余 17 个前缀各只对应一个工具：`ask_`(ask_project)、`clea`(clear_verification_group)、`conf`(confirm_annotations)、`conv`(convert_plan_to_task)、`gene`(generate_report)、`impo`(import_plan_file)、`mark`(mark_message_read)、`move`(move_project_file)、`read`(read_project_file)、`regi`(register_project_file)、`rena`(rename_verification_category)、`repo`(report_verification_result)、`rest`(restore_version)、`sear`(search_all)、`set_`(set_version_label)、`summ`(summarize_project)、`veri`(verify_assertion_items)。
 
 用工具的三条纪律：
 
 1. 先按上面的前缀缩小范围，再在本文件按工具名查参数，**不要靠后缀哈希猜**。
-2. 表里查不到时用 `tool_search` 搜中文关键词（「便利贴」「验证项」「临时任务」比 `annotation` 更准），会返回工具描述。
+2. 表里查不到时，看会话工具表里工具自带的中文描述（125 个工具每个都有一句）；`tool_help` 不带参数能列出全部工具名但没有描述。`tool_search` 在部分环境不可用（`search_tokenizer_unavailable`），不要把它当唯一兑底。
 3. `dele_` 底下 24 个工具长得一模一样，全靠参数区分：看到 `taskIds` 就是任务、`annotationId` 就是批注、`planIds` 就是方案。传错字段宿主会按 schema 报「xxx 不能为空」，代价是多一轮。
 
 ## 二、写操作之前先拿 ID
@@ -85,9 +85,9 @@ ID 不能猜，按这条链路走：
 | `list_tasks` | `projectId` |
 | `get_task` | `taskId` |
 | `create_task` | `projectId`+`name` |
-| `create_tasks` | `projectId`+`tasks`（数组，≤50） |
+| `create_tasks` | `projectId`+`tasks`（`tasks[].name`；≤50） |
 | `update_task` | `projectId`+`id` |
-| `update_tasks` | `projectId`+`tasks`（数组，≤50） |
+| `update_tasks` | `projectId`+`tasks`（`tasks[].id`；≤50） |
 | `delete_task` | `projectId`+`id`（父任务级联删子任务） |
 | `delete_tasks` | `projectId`+`taskIds` |
 
@@ -97,9 +97,9 @@ ID 不能猜，按这条链路走：
 |---|---|
 | `list_annotations` | 无（用 `taskId` 或 `projectId` 缩小范围） |
 | `create_annotation` | `projectId`+`taskId`+`content` |
-| `create_annotations` | `projectId`+`taskId`+`items`（≤50） |
+| `create_annotations` | `projectId`+`taskId`+`items`（`items[].content`；≤50） |
 | `update_annotation` | `taskId`+`annotationId`（**没有 projectId**） |
-| `update_annotations` | `projectId`+`annotations` |
+| `update_annotations` | `projectId`+`annotations`（`annotations[].id`） |
 | `confirm_annotations` | `projectId`（再用 `ids` 或 `taskId` 缩小范围） |
 | `delete_annotation` | `projectId`+`taskId`+`annotationId` |
 | `delete_annotations` | `projectId`+`taskId`+`ids` |
@@ -111,9 +111,9 @@ ID 不能猜，按这条链路走：
 | `list_plans` | `projectId` |
 | `get_plan` | `planId` |
 | `create_plan` | `projectId`+`title` |
-| `create_plans` | `projectId`+`items`（≤50，事务整体回滚） |
+| `create_plans` | `projectId`+`items`（`items[].title`；≤50，事务整体回滚） |
 | `update_plan` | `projectId`+`planId` |
-| `update_plans` | `projectId`+`items` |
+| `update_plans` | `projectId`+`items`（`items[].id`） |
 | `delete_plan` | `projectId`+`planId`（仅草稿/已废弃） |
 | `delete_plans` | `projectId`+`planIds` |
 | `convert_plan_to_task` | `projectId`+`planId`（仅已采纳，不能重复转） |
@@ -129,11 +129,11 @@ ID 不能猜，按这条链路走：
 | `list_requirements` | `projectId` |
 | `get_requirement` | `requirementId` |
 | `create_requirement` | `projectId`+`name` |
-| `create_requirements` | `projectId`+`items`（≤50） |
+| `create_requirements` | `projectId`+`items`（`items[].name`；≤50） |
 | `update_requirement` | `projectId`+`requirementId`（仅待处理可改） |
-| `update_requirements` | `projectId`+`items` |
-| `update_requirement_status` | `projectId`+`requirementId`+`status` |
-| `update_requirement_statuses` | `projectId`+`items` |
+| `update_requirements` | `projectId`+`items`（`items[].id`） |
+| `update_requirement_status` | `projectId`+`requirementId`+`status`（待处理/已完成/已取消） |
+| `update_requirement_statuses` | `projectId`+`items`（`items[].id`、`items[].status` 待处理/已完成/已取消） |
 | `delete_requirement` | `projectId`+`requirementId`（已完成禁止删） |
 | `delete_requirements` | `projectId`+`requirementIds` |
 | `link_requirement_plans` | `projectId`+`requirementId`+`planIds` |
@@ -146,10 +146,10 @@ ID 不能猜，按这条链路走：
 | 工具 | 必填 |
 |---|---|
 | `list_comments` | `projectId`（可选 `targetType`+`targetId` 缩小范围） |
-| `add_comment` | `projectId`+`targetType`+`targetId`+`content` |
-| `add_comments` | `projectId`+`targetType`+`targetId`+`items` |
+| `add_comment` | `projectId`+`targetType`（plan/requirement）+`targetId`+`content` |
+| `add_comments` | `projectId`+`targetType`（plan/requirement）+`targetId`+`items`（`items[].content`） |
 | `update_comment` | `projectId`+`commentId`+`content` |
-| `update_comments` | `projectId`+`items` |
+| `update_comments` | `projectId`+`items`（`items[].id`、`items[].content`） |
 | `delete_comment` | `projectId`+`commentId` |
 | `delete_comments` | `projectId`+`commentIds` |
 
@@ -162,20 +162,20 @@ ID 不能猜，按这条链路走：
 | `list_verifications` | `projectId` |
 | `get_verification` | `id` |
 | `create_verification` | `projectId`+`name` |
-| `create_verifications` | `projectId`+`items`（≤50） |
+| `create_verifications` | `projectId`+`items`（`items[].name`；≤50） |
 | `update_verification` | `projectId`+`id` |
 | `delete_verification` | `projectId`+`id` |
 | `delete_verifications` | `projectId`+`verificationIds` |
 | `list_verification_items` | `projectId`+`verificationId` |
 | `add_verification_item` | `projectId`+`verificationId`+`content` |
-| `create_verification_items` | `projectId`+`verificationId`+`items`（整份清单一次导入） |
+| `create_verification_items` | `projectId`+`verificationId`+`items`（`items[].content`；整份清单一次导入） |
 | `update_verification_item` | `projectId`+`id` |
-| `update_verification_items` | `projectId`+`items` |
+| `update_verification_items` | `projectId`+`items`（`items[].id`） |
 | `toggle_verification_item` | `projectId`+`id`（单条是纯切换，没有 done 参数） |
-| `toggle_verification_items` | `projectId`+`items`（`items[].done` 给目标态，幂等） |
+| `toggle_verification_items` | `projectId`+`items`（`items[].id`、`items[].done` 给目标态，幂等） |
 | `delete_verification_item` | `projectId`+`id` |
 | `delete_verification_items` | `projectId`+`ids` |
-| `report_verification_result` | `projectId`+`items`（仅 kind=agent 项，自动勾选） |
+| `report_verification_result` | `projectId`+`items`（`items[].id`、`items[].evidence`；仅 kind=agent 项，自动勾选） |
 | `verify_assertion_items` | `projectId`+`ids`（仅 kind=assertion 项，查库断言） |
 | `list_verification_categories` | `projectId` |
 | `create_verification_category` | `projectId`+`name` |
@@ -189,12 +189,12 @@ ID 不能猜，按这条链路走：
 |---|---|
 | `quick_task_list` | 无（默认只返回未完成） |
 | `quick_task_add` | `content` |
-| `create_quick_tasks` | `items`（≤50） |
-| `quick_task_update` | `id`（`action` 选 complete / reopen） |
-| `update_quick_tasks` | `items` |
+| `create_quick_tasks` | `items`（`items[].content`；≤50） |
+| `quick_task_update` | `id`（`action` 取 complete/reopen） |
+| `update_quick_tasks` | `items`（`items[].id`） |
 | `quick_task_convert` | `id`+`projectId`（转正式任务） |
-| `quick_task_archive` | 无（`id` / `ids` / `all=true` 三选一） |
-| `quick_task_delete` | 无（`id` / `archivedAll` 二选一） |
+| `quick_task_archive` | 无必填键，但 `id` / `ids` / `all=true` 必须给一个 |
+| `quick_task_delete` | 无必填键，但 `id` / `archivedAll` 必须给一个 |
 | `delete_quick_tasks` | `ids` |
 
 ## 十二、文件与文件夹
@@ -227,8 +227,8 @@ ID 不能猜，按这条链路走：
 | `delete_message` | `id` |
 | `list_audit_logs` | `projectId` |
 | `search_all` | `keyword`（3 字以上走 FTS5） |
-| `list_versions` | `projectId`+`targetType`+`targetId` |
-| `restore_version` | `projectId`+`targetType`+`targetId`+`versionId` |
+| `list_versions` | `projectId`+`targetType`（plan/requirement）+`targetId` |
+| `restore_version` | `projectId`+`targetType`（plan/requirement）+`targetId`+`versionId` |
 | `set_version_label` | `projectId`+`versionId` |
 
 ## 十四、单条与批量
