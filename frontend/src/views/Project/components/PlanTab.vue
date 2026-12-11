@@ -99,6 +99,7 @@ const props = defineProps({
   projectId: { type: String, default: "" },
   searchQuery: { type: String, default: "" }, // 标题筛选关键字（index.vue 搜索框，后端筛选 + 高亮）
   statusQuery: { type: String, default: "全部" }, // 状态筛选（index.vue 下拉，后端精确匹配）
+  sortQuery: { type: String, default: "default" }, // default=创建时间倒序 / time=创建时间正序 / name=标题升序
 });
 const emit = defineEmits(["changed", "jump-task"]);
 
@@ -227,7 +228,7 @@ const selectedCount = computed(() => selectedMap.value.size);
 const comparePlans = computed(() => [...selectedMap.value.values()].slice(0, 2));
 
 let loadSeq = 0; // 列表加载竞态防护：仅最新一次请求的响应可写入
-async function load(p = page.value, keyword = props.searchQuery, status = props.statusQuery) {
+async function load(p = page.value, keyword = props.searchQuery, status = props.statusQuery, sort = props.sortQuery) {
   if (!props.projectId) return;
   const seq = ++loadSeq;
   loading.value = true;
@@ -235,6 +236,7 @@ async function load(p = page.value, keyword = props.searchQuery, status = props.
     const params = { limit: PAGE_SIZE, offset: (p - 1) * PAGE_SIZE };
     if (keyword.trim()) params.keyword = keyword.trim();
     if (status && status !== "全部") params.status = status;
+    if (sort && sort !== "default") params.sort = sort;
     const res = await listPlans(props.projectId, params);
     if (seq !== loadSeq) return; // 过期响应丢弃
     if (res?.ok) {
@@ -269,6 +271,7 @@ function goPage(p) {
 // 筛选 / 搜索变化：任何列表重载都关弹窗（PM 口径），再重新拉取
 watch(() => props.searchQuery, () => { closeModal(); load(1); });
 watch(() => props.statusQuery, () => { closeModal(); load(1); });
+watch(() => props.sortQuery, () => { closeModal(); load(1); });
 
 function toggleSelect(pl) {
   const m = new Map(selectedMap.value);

@@ -1,7 +1,7 @@
 import { createDataAccess } from "../lib/data.js";
 
 export const name = "list_plans";
-export const description = "列出项目下的方案（分页 limit/offset，可按标题关键字 keyword 搜索；含评论数、状态、已转任务标记，按创建时间倒序）";
+export const description = "列出项目下的方案（分页 limit/offset，可按标题关键字 keyword 搜索；含评论数、状态、已转任务标记；默认按创建时间倒序，sort 可选 time/name）";
 export const parameters = {
   type: "object",
   required: ["projectId"],
@@ -12,6 +12,7 @@ export const parameters = {
     offset: { type: "integer", description: "偏移量（默认 0）" },
     keyword: { type: "string", description: "按标题模糊搜索" },
     status: { type: "string", description: "按状态筛选：草稿 / 进行中 / 已采纳 / 已废弃 / 已转任务" },
+    sort: { type: "string", enum: ["default", "time", "name"], description: "排序：default=创建时间倒序（默认）/ time=创建时间正序 / name=标题升序（方案无优先级，不支持 priority）" },
   },
 };
 
@@ -26,6 +27,7 @@ export async function execute(input, toolCtx) {
     offset: safeOffset,
     keyword: input.keyword?.trim() || undefined,
     status: input.status || undefined,
+    sort: input.sort || undefined,
   });
   if (items.length === 0) {
     return { content: [{ type: "text", text: "暂无方案" }] };

@@ -21,7 +21,8 @@ export function registerPlansRoutes(app, data) {
       const keyword = q.keyword ? String(q.keyword).trim() : undefined;
       const status = q.status ? String(q.status).trim() : undefined;
       const id = q.id ? String(q.id).trim() : undefined;
-      return c.json({ ok: true, data: data.listPlans(c.req.param("projectId"), { limit, offset, keyword, status, id }) });
+      const sort = q.sort ? String(q.sort).trim() : undefined;
+      return c.json({ ok: true, data: data.listPlans(c.req.param("projectId"), { limit, offset, keyword, status, id, sort }) });
     } catch (e) {
       return c.json({ ok: false, error: e.message }, 400);
     }

@@ -1,7 +1,7 @@
 import { createDataAccess } from "../lib/data.js";
 
 export const name = "list_requirements";
-export const description = "列出项目下的需求（分页 limit/offset，可按状态 status / 关键字 keyword 筛选；含关联方案数，默认按创建时间倒序，sort=priority 时按优先级 P0→P5 升序）";
+export const description = "列出项目下的需求（分页 limit/offset，可按状态 status / 关键字 keyword 筛选；含关联方案数；默认按创建时间倒序，sort 可选 time/name/priority）";
 export const parameters = {
   type: "object",
   required: ["projectId"],
@@ -12,7 +12,7 @@ export const parameters = {
     offset: { type: "integer", description: "偏移量（默认 0）" },
     status: { type: "string", description: "按状态筛选：待处理 / 已完成 / 已取消" },
     keyword: { type: "string", description: "按名称/简述模糊搜索" },
-    sort: { type: "string", description: "排序：default=创建时间倒序（默认）/ priority=优先级 P0→P5 升序，同级按创建时间倒序" },
+    sort: { type: "string", enum: ["default", "time", "name", "priority"], description: "排序：default=创建时间倒序（默认）/ time=创建时间正序 / name=名称升序 / priority=优先级 P0→P5 升序，同级按创建时间倒序" },
   },
 };
 

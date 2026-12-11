@@ -276,3 +276,42 @@ test("create_task：context 等宿主注入键不报未知参数，done 仍被�
     /未知参数: done/,
   );
 });
+// ===== 6. 需求 / 方案排序：默认、时间、名称、等级 =====
+test("listRequirements 排序：default/time/name/priority", () => {
+  const proj = data.createProject({ name: "排序项目" });
+  const a = data.createRequirement(proj.id, { name: "Beta 需求", priority: "P2" });
+  const b = data.createRequirement(proj.id, { name: "Alpha 需求", priority: "P0" });
+  const c = data.createRequirement(proj.id, { name: "Gamma 需求", priority: "P4" });
+
+  // 手工错开创建时间，避免同毫秒导致时间序不可判
+  data._db.prepare("UPDATE requirements SET created_at = ? WHERE id = ?").run("2026-01-01T00:00:00.000Z", a.id);
+  data._db.prepare("UPDATE requirements SET created_at = ? WHERE id = ?").run("2026-01-02T00:00:00.000Z", b.id);
+  data._db.prepare("UPDATE requirements SET created_at = ? WHERE id = ?").run("2026-01-03T00:00:00.000Z", c.id);
+
+  const ids = (sort) => data.listRequirements(proj.id, { sort }).items.map((r) => r.id);
+
+  assert.deepEqual(ids("default"), [c.id, b.id, a.id], "默认排序 = 创建时间倒序");
+  assert.deepEqual(ids("time"), [a.id, b.id, c.id], "时间排序 = 创建时间正序");
+  assert.deepEqual(ids("name"), [b.id, a.id, c.id], "名称排序 = 字母序（Alpha < Beta < Gamma）");
+  assert.deepEqual(ids("priority"), [b.id, a.id, c.id], "等级排序 = P0 最前");
+});
+
+test("listPlans 排序：default/time/name", () => {
+  const proj = data.createProject({ name: "方案排序项目" });
+  const a = data.createPlan(proj.id, "Beta 方案", "<p>x</p>");
+  const b = data.createPlan(proj.id, "Alpha 方案", "<p>x</p>");
+  const c = data.createPlan(proj.id, "Gamma 方案", "<p>x</p>");
+
+  data._db.prepare("UPDATE plans SET created_at = ? WHERE id = ?").run("2026-01-01T00:00:00.000Z", a.id);
+  data._db.prepare("UPDATE plans SET created_at = ? WHERE id = ?").run("2026-01-02T00:00:00.000Z", b.id);
+  data._db.prepare("UPDATE plans SET created_at = ? WHERE id = ?").run("2026-01-03T00:00:00.000Z", c.id);
+
+  const ids = (sort) => data.listPlans(proj.id, { limit: 50, offset: 0, sort }).items.map((p) => p.id);
+
+  assert.deepEqual(ids("default"), [c.id, b.id, a.id], "默认排序 = 创建时间倒序");
+  assert.deepEqual(ids("time"), [a.id, b.id, c.id], "时间排序 = 创建时间正序");
+  assert.deepEqual(ids("name"), [b.id, a.id, c.id], "名称排序 = 标题字母序");
+
+  // 方案没有 priority 字段：传 priority 视为未知序，回落到默认排序而不报错
+  assert.deepEqual(ids("priority"), [c.id, b.id, a.id], "未知排序值回落默认");
+});

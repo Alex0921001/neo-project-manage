@@ -108,7 +108,7 @@ ID 不能猜，按这条链路走：
 
 | 工具 | 必填 |
 |---|---|
-| `list_plans` | `projectId` |
+| `list_plans` | `projectId`（可选 `sort`：default/time/name，无 priority） |
 | `get_plan` | `planId` |
 | `create_plan` | `projectId`+`title` |
 | `create_plans` | `projectId`+`items`（`items[].title`；≤50，事务整体回滚） |
@@ -126,7 +126,7 @@ ID 不能猜，按这条链路走：
 
 | 工具 | 必填 |
 |---|---|
-| `list_requirements` | `projectId` |
+| `list_requirements` | `projectId`（可选 `sort`：default/time/name/priority） |
 | `get_requirement` | `requirementId` |
 | `create_requirement` | `projectId`+`name` |
 | `create_requirements` | `projectId`+`items`（`items[].name`；≤50） |

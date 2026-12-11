@@ -230,6 +230,7 @@
           :project-id="p?.id || ''"
           :search-query="planSearch"
           :status-query="planStatus"
+          :sort-query="planSort"
           @changed="loadProject"
           @jump-task="onTabCalendarSelectTask"
           @compare-count="compareCount = $event"
@@ -663,6 +664,18 @@ const calShow = ref(false); // 项目日历弹窗
 const PLAN_STATUS_FILTERS = ["全部", "草稿", "进行中", "已采纳", "已废弃", "已转任务"];
 // 需求筛选（tab 栏右上角，与方案同形态；后端筛选 + 标题高亮）
 const REQUIREMENT_STATUS_FILTERS = ["全部", "待处理", "已完成", "已取消"];
+// 排序选项（需求与方案共用默认/时间/名称三项；等级只需求有，方案没有 priority 字段）
+const PLAN_SORT_OPTIONS = [
+  { value: "default", label: "默认排序" },
+  { value: "time", label: "时间排序" },
+  { value: "name", label: "名称排序" },
+];
+const REQUIREMENT_SORT_OPTIONS = [
+  { value: "default", label: "默认排序" },
+  { value: "time", label: "时间排序" },
+  { value: "name", label: "名称排序" },
+  { value: "priority", label: "等级排序" },
+];
 // 审计筛选：行为 + 时间范围（daterange，tab 栏右上角）
 const auditActions = ref([]);
 // ：行为下拉选项就绪后校验恢复的 auditAction 是否仍存在（被删静默回落默认空=全部行为）
