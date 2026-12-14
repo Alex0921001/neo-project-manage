@@ -201,7 +201,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from "vue";
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { Search as SearchIcon } from "@element-plus/icons-vue";
 import { listQuickTasks, createQuickTask, updateQuickTask, deleteQuickTask, archiveQuickTask, archiveQuickTasks, convertQuickTask, listArchivedQuickTasks, deleteArchivedQuickTasks, deleteArchivedAll } from "../../../api/modules/quickTask.js";
 import { listProjects } from "../../../api/modules/project.js";

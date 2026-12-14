@@ -10,7 +10,7 @@
     "lib": "lib"
   },
   "scripts": {
-    "test": "node --test \"scripts/test/*.test.mjs\" && node scripts/audit/skill-doc-consistency.mjs",
+    "test": "node --test \"scripts/test/*.test.mjs\" && node scripts/audit/skill-doc-consistency.mjs && node scripts/audit/vue-api-imports.mjs",
     "build:v2": "node scripts/build-v2-app.mjs",
     "validate:v2": "node scripts/validate-v2-app.mjs",
     "migrate:v2": "node scripts/migrate-v1-to-v2-data.mjs"

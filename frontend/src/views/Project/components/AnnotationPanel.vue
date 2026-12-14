@@ -189,7 +189,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, defineAsyncComponent } from "vue";
+import { ref, computed, watch, nextTick, defineAsyncComponent } from "vue";
 import { CircleCheck, Close, FullScreen, RefreshLeft } from "@element-plus/icons-vue";
 import { createAnnotation, updateAnnotation, deleteAnnotation } from "../../../api/modules/annotation.js";
 import { toast } from "../../../toast.js";
