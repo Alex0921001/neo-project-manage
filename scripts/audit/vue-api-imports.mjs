@@ -1,7 +1,7 @@
 // 扫描 vue 单文件组件的 <script setup> 块，找出用了但没 import 的 Vue API。
 // 目的是防「构建通过但运行时 ReferenceError」这类白屏问题：Vue 的编译不做未定义检查。
-import { readFileSync } from "node:fs";
-import { execSync } from "node:child_process";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
 
 const VUE_APIS = [
   "ref", "reactive", "computed", "watch", "watchEffect", "watchPostEffect",
@@ -13,8 +13,19 @@ const VUE_APIS = [
 // 编译器宏无需导入（defineProps / defineEmits / defineExpose / withDefaults），不计入检查
 const COMPILER_MACROS = new Set(["defineProps", "defineEmits", "defineExpose", "withDefaults"]);
 
-const files = execSync('git ls-files "frontend/src/**/*.vue"', { encoding: "utf8" })
-  .split("\n").map((s) => s.trim()).filter(Boolean);
+// 扫磁盘而非 git ls-files：新建但未提交的文件同样要检查（之前就因依赖 git 而漏扫新文件）
+function walk(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    if (name === "node_modules" || name === "dist") continue;
+    const full = path.join(dir, name);
+    const st = statSync(full);
+    if (st.isDirectory()) walk(full, out);
+    else if (name.endsWith(".vue")) out.push(full);
+  }
+  return out;
+}
+
+const files = walk("frontend/src").map((p) => path.relative(process.cwd(), p).replace(/\\/g, "/"));
 
 let errors = 0;
 for (const f of files) {

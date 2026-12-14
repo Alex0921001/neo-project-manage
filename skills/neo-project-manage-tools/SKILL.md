@@ -5,31 +5,32 @@ description: 项目管理 App（neo-project-manage）125 个工具的参数索�
 
 # 项目管理工具索引
 
-App id `neo-project-manage-v2`，125 个工具。下面的表就是索引：**参数列只列必填字段**，标「无」的表示必填为空，`items[].content` 这种写法表示数组元素内的必填字段。
+App id `neo-project-manage-v2`，141 个工具。下面的表就是索引：**参数列只列必填字段**，标「无」的表示必填为空，`items[].content` 这种写法表示数组元素内的必填字段。
 
 ## 一、工具名被宿主截断成哈希
 
-宿主把工具名压成「前 4 个字符 + 12 位哈希」，例如 `..._crea_f27b4a7cdd10` 就是 `create_task`。后缀哈希不携带语义，125 个工具落在 27 个前缀里：
+宿主把工具名压成「前 4 个字符 + 12 位哈希」，例如 `..._crea_f27b4a7cdd10` 就是 `create_task`。后缀哈希不携带语义，141 个工具落在 27 个前缀里：
 
 | 前缀 | 数量 | 覆盖的动作 |
 |---|---|---|
-| `dele` | 24 | 全部删除 |
-| `upda` | 23 | 全部更新、编辑、状态流转 |
-| `crea` | 18 | 全部新建（单条） |
-| `list` | 17 | 全部列表查询 |
-| `get_` | 10 | 详情、配置、未读数 |
+| `dele` | 27 | 全部删除 |
+| `upda` | 25 | 全部更新、编辑、状态流转 |
+| `list` | 21 | 全部列表查询 |
+| `crea` | 20 | 全部新建（单条） |
+| `get_` | 12 | 详情、配置、未读数 |
+| `add_` | 6 | 追加评论、追加验证项、登记客户文件 |
 | `quic` | 6 | 临时任务（quick_task_*） |
-| `add_` | 4 | 追加评论、追加验证项 |
 | `link` / `unli` | 各 2 | 关联 / 解除关联 |
+| `set_` | 2 | 客户关联覆盖、版本备注 |
 | `togg` | 2 | 勾选 / 退回验证项 |
 
-其余 17 个前缀各只对应一个工具：`ask_`(ask_project)、`clea`(clear_verification_group)、`conf`(confirm_annotations)、`conv`(convert_plan_to_task)、`gene`(generate_report)、`impo`(import_plan_file)、`mark`(mark_message_read)、`move`(move_project_file)、`read`(read_project_file)、`regi`(register_project_file)、`rena`(rename_verification_category)、`repo`(report_verification_result)、`rest`(restore_version)、`sear`(search_all)、`set_`(set_version_label)、`summ`(summarize_project)、`veri`(verify_assertion_items)。
+其余 17 个前缀各只对应一个工具：`ask_`(ask_project)、`clea`(clear_verification_group)、`conf`(confirm_annotations)、`conv`(convert_plan_to_task)、`gene`(generate_report)、`impo`(import_plan_file)、`mark`(mark_message_read)、`move`(move_project_file)、`read`(read_project_file)、`regi`(register_project_file)、`rena`(rename_verification_category)、`repo`(report_verification_result)、`rest`(restore_version)、`sear`(search_all)、`summ`(summarize_project)、`veri`(verify_assertion_items)。
 
 用工具的三条纪律：
 
 1. 先按上面的前缀缩小范围，再在本文件按工具名查参数，**不要靠后缀哈希猜**。
-2. 表里查不到时，看会话工具表里工具自带的中文描述（125 个工具每个都有一句）；`tool_help` 不带参数能列出全部工具名但没有描述。`tool_search` 在部分环境不可用（`search_tokenizer_unavailable`），不要把它当唯一兑底。
-3. `dele_` 底下 24 个工具长得一模一样，全靠参数区分：看到 `taskIds` 就是任务、`annotationId` 就是批注、`planIds` 就是方案。传错字段宿主会按 schema 报「xxx 不能为空」，代价是多一轮。
+2. 表里查不到时，看会话工具表里工具自带的中文描述（141 个工具每个都有一句）；`tool_help` 不带参数能列出全部工具名但没有描述。`tool_search` 在部分环境不可用（`search_tokenizer_unavailable`），不要把它当唯一兑底。
+3. `dele_` 底下 27 个工具长得一模一样，全靠参数区分：看到 `taskIds` 就是任务、`annotationId` 就是批注、`planIds` 就是方案、`customerId`+`fileId` 就是客户文件。传错字段宿主会按 schema 报「xxx 不能为空」，代价是多一轮。
 
 ## 二、写操作之前先拿 ID
 
@@ -211,7 +212,51 @@ ID 不能猜，按这条链路走：
 | `update_project_folder` | `projectId`+`folderId` |
 | `delete_project_folder` | `projectId`+`folderId`（递归删子目录） |
 
-## 十三、成员、消息、审计、检索、版本
+## 十三、客户管理
+
+客户与项目是**多对多**关系，一个项目可挂多个客户。客户删除受保护：**被项目引用时禁止删除（归档项目也算引用）**，需要先 `set_project_customers` 解除关联或删除项目。
+
+### 客户主体
+
+| 工具 | 必填 |
+|---|---|
+| `list_customers` | 无（可选 `keyword` 模糊匹配名称/英文名/行业；返回含文件数、备注数、项目数） |
+| `get_customer` | `customerId` |
+| `create_customer` | `name`（唯一，≤50 字） |
+| `update_customer` | `customerId`（未传的字段保持原值） |
+| `delete_customer` | `customerId`（被项目引用时拒绝） |
+
+### 客户文件（只登记路径，不动磁盘）
+
+| 工具 | 必填 |
+|---|---|
+| `list_customer_files` | `customerId`（可选 `ext` / `name`） |
+| `add_customer_file` | `customerId`+`path` |
+| `add_customer_files` | `customerId`+`items`（`items[].path`；≤50，事务整体回弹） |
+| `delete_customer_file` | `customerId`+`fileId` |
+
+### 客户备注
+
+备注为纯文本，**换行与空格原样保存**，Agent 读到什么就是什么。
+
+| 工具 | 必填 |
+|---|---|
+| `list_customer_notes` | `customerId` |
+| `create_customer_note` | `customerId`+`content` |
+| `update_customer_note` | `customerId`+`noteId`+`content` |
+| `delete_customer_note` | `customerId`+`noteId` |
+
+### 客户 ↔ 项目关联
+
+| 工具 | 必填 |
+|---|---|
+| `list_customer_projects` | `customerId`（按开始时间倒序，无日期排最后） |
+| `get_project_customers` | `projectId` |
+| `set_project_customers` | `projectId`+`customerIds`（**全量覆盖**语义；空数组=清空） |
+
+`create_project` 与 `update_project` 也接受可选 `customerIds` 数组，建/改项目时一步带上客户；`update_project` 不传则不改动已有关系。
+
+## 十四、成员、消息、审计、检索、版本
 
 | 工具 | 必填 |
 |---|---|
@@ -231,7 +276,7 @@ ID 不能猜，按这条链路走：
 | `restore_version` | `projectId`+`targetType`（plan/requirement）+`targetId`+`versionId` |
 | `set_version_label` | `projectId`+`versionId` |
 
-## 十四、单条与批量
+## 十五、单条与批量
 
 成对接口里**批量接口天然支持长度 1 的数组**，多条目一律用批量：
 
@@ -253,7 +298,7 @@ ID 不能猜，按这条链路走：
 
 条目上限 50，超过拆成多次调用。
 
-## 十五、会直接报错的硬约束
+## 十六、会直接报错的硬约束
 
 | 场景 | 约束 |
 |---|---|
@@ -263,9 +308,10 @@ ID 不能猜，按这条链路走：
 | 方案 | 仅草稿/已废弃可删；标题与内容仅草稿/进行中可改；已转任务后状态受限 |
 | 项目 | 含已完成任务时禁止删除；仅非进行中可归档 |
 | 项目集 | 集下还有项目时禁止删除 |
+| 客户 | 被项目引用时禁止删除（归档也算引用）；客户名称不可重名 |
 | 删除 | 一律留审计；父任务删除级联删子任务 |
 
-## 十六、常用组合
+## 十七、常用组合
 
 **接手一个项目先看全貌**
 

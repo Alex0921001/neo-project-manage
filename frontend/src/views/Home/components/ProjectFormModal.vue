@@ -56,6 +56,25 @@
       </el-form-item>
     </div>
 
+    <!-- 项目客户：多选下拉，可筛选可清空，非必填 -->
+    <el-form-item label="项目客户">
+      <el-select
+        v-model="form.customerIds"
+        multiple
+        filterable
+        clearable
+        collapse-tags
+        collapse-tags-tooltip
+        placeholder="选择关联客户（可不选）"
+        style="width: 100%"
+      >
+        <el-option v-for="c in customers" :key="c.id" :label="c.name" :value="c.id">
+          <span class="cust-opt-name">{{ c.name }}</span>
+          <span v-if="c.enName" class="cust-opt-en">{{ c.enName }}</span>
+        </el-option>
+      </el-select>
+    </el-form-item>
+
     <!-- 第四行：描述（form-stretch：撑满剩余高度） -->
     <el-form-item label="描述" class="form-stretch">
       <el-input
@@ -84,6 +103,7 @@ import { ref, reactive, computed, watch } from "vue";
 import { normalizeRichText, richTextToPlainKeepBreaks } from "../../../utils/text.js";
 import MemberSelect from "../../../components/MemberSelect.vue";
 import FormDialog from "../../../components/FormDialog.vue";
+import { listCustomers, listProjectCustomers } from "../../../api/modules/customer.js";
 
 const props = defineProps({
   show: Boolean,
@@ -120,8 +140,26 @@ const COPY_ITEMS = [
 const saving = ref(false);
 const form = reactive({
   id: "", name: "", description: "", planStart: "", planEnd: "",
-  status: "待开始", projectSetId: "", members: [],
+  status: "待开始", projectSetId: "", members: [], customerIds: [],
 });
+
+// 客户下拉数据：弹窗打开时拉取（全量，数量不大）
+const customers = ref([]);
+async function loadCustomers() {
+  try {
+    const res = await listCustomers({}, { silent: true });
+    if (res?.ok) customers.value = res.data || [];
+  } catch { /* 不阻碍表单可用性，静默失败 */ }
+}
+
+/** 编辑/复制时预填已关联客户 */
+async function prefillCustomers(projectId) {
+  if (!projectId) { form.customerIds = []; return; }
+  try {
+    const res = await listProjectCustomers(projectId, { silent: true });
+    form.customerIds = res?.ok ? (res.data || []).map((c) => c.id) : [];
+  } catch { form.customerIds = []; }
+}
 
 const rules = {
   name: [
@@ -159,6 +197,9 @@ watch(() => props.show, (v) => {
       form.status = ["预开始", "待开始", "进行中", "预结束", "已完成", "已取消"].includes(d.status) ? d.status : "待开始";
       form.projectSetId = d.projectSetId || "";
       form.members = Array.isArray(d.members) ? [...d.members] : [];
+      // 编辑：拉取已关联客户
+      form.customerIds = [];
+      prefillCustomers(d.id);
     } else if (isCopy.value && props.data) {
       // 复制：所有字段预填源项目，名称追加「副本」，状态回到待开始
       const d = props.data;
@@ -173,6 +214,9 @@ watch(() => props.show, (v) => {
       form.status = "待开始";
       form.projectSetId = d.projectSetId || "";
       form.members = Array.isArray(d.members) ? [...d.members] : [];
+      // 复制：拷贝源项目的客户关联
+      form.customerIds = [];
+      prefillCustomers(d.id);
       copyOptions.tasks = true;
       copyOptions.requirements = true;
       copyOptions.plans = true;
@@ -189,7 +233,10 @@ watch(() => props.show, (v) => {
       form.status = "待开始";
       form.projectSetId = props.defaultSetId;
       form.members = [];
+      form.customerIds = [];
     }
+    // 打开即刷新客户选项（新增客户后重开弹窗能看到）
+    loadCustomers();
   }
 });
 
@@ -206,6 +253,7 @@ async function submit() {
       status: form.status,
       projectSetId: form.projectSetId,
       members: [...new Set(form.members.map((m) => String(m).trim()).filter(Boolean))],
+      customerIds: [...form.customerIds],
     };
     if (isCopy.value) payload.copy = { ...copyOptions };
     emit("save", payload);
@@ -223,6 +271,13 @@ async function submit() {
 .form-row .el-form-item {
   flex: 1;
   min-width: 0;
+}
+.cust-opt-name { float: left; }
+.cust-opt-en {
+  float: right;
+  margin-left: 12px;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
 }
 .field-err {
   margin-top: 6px;

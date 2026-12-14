@@ -174,6 +174,8 @@ export default function registerPluginUiRoutes(app, ctx) {
   registerSearchRoutes(app, data);
   // 通用设置（项目状态分组配置）
   registerSettingsRoutes(app, data);
+  // 客户管理（客户 CRUD / 文件登记 / 备注 / 项目关联）
+  registerCustomersRoutes(app, data);
 
  // 首次启动后台建 FTS 全量索引（非阻塞；已完成则空跑，脏标记不触发）
   setTimeout(() => {

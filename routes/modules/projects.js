@@ -93,6 +93,8 @@ export function registerProjectsRoutes(app, data) {
     const body = await c.req.json();
     try {
       const project = data.createProject(body);
+      // 客户关联：body.customerIds 为数组时一并写入（前端表单一次提交完成）
+      if (Array.isArray(body.customerIds)) data.setProjectCustomers(project.id, body.customerIds);
       return c.json({ ok: true, data: project });
     } catch (e) {
       return c.json({ ok: false, error: e.message }, 400);
@@ -104,6 +106,8 @@ export function registerProjectsRoutes(app, data) {
     try {
       const project = data.updateProject(c.req.param("id"), body);
       if (!project) return c.json({ ok: false, error: "项目不存在" }, 404);
+      // 只改传了的；不传保持原有关联
+      if (Array.isArray(body.customerIds)) data.setProjectCustomers(c.req.param("id"), body.customerIds);
       return c.json({ ok: true, data: project });
     } catch (e) {
       return c.json({ ok: false, error: e.message }, 400);

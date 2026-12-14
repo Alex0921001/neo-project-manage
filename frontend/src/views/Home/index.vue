@@ -30,8 +30,12 @@
       @confirm-ask="onConfirm"
     />
 
-    <!-- 客户管理页（占位） -->
-    <CustomerPage v-else-if="tab === 'customer'" />
+    <!-- 客户管理页 -->
+    <CustomerPage
+      v-else-if="tab === 'customer'"
+      ref="customerPageRef"
+      @open-project="$emit('open-project', $event)"
+    />
 
     <!-- 右下角功能速查入口 -->
     <CapabilityCheatSheet />
@@ -73,6 +77,7 @@ const refreshKey = ref(0);
 const quickCount = ref(0);
 const projectCount = ref(0);
 const allPageRef = ref(null);
+const customerPageRef = ref(null);
 
 async function load() {
   const res = await listProjectSets();
@@ -153,7 +158,7 @@ watch(sets, (list) => {
   projectCount.value = (list || []).reduce((sum, s) => sum + (s.projectCount || 0), 0);
 }, { deep: true });
 
-defineExpose({ refresh, loadQuickCount });
+defineExpose({ refresh, loadQuickCount, customerPageRef });
 </script>
 
 <style scoped>
