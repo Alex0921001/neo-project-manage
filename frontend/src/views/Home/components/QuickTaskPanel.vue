@@ -211,7 +211,7 @@ import FormDialog from "../../../components/FormDialog.vue";
 import FloatPanel from "../../../components/FloatPanel.vue";
 import { confirmDialog } from "../../../utils/confirm.js";
 
-const emit = defineEmits(["open-project", "changed"]);
+const emit = defineEmits(["open-project", "changed", "count-change"]);
 
 // ===== 数据 =====
 const tasks = ref([]);
@@ -224,6 +224,9 @@ const foldOpen = ref(false);
 
 const activeList = computed(() => tasks.value.filter((t) => t.status === "active"));
 const doneList = computed(() => tasks.value.filter((t) => t.status === "done" || t.status === "converted"));
+
+// 顶部 tab 角标：未完成条数变化时上报（页签不在顶部时也能同步计数）
+watch(() => activeList.value.length, (n) => emit("count-change", n), { immediate: true });
 
 async function load() {
   const res = await listQuickTasks();

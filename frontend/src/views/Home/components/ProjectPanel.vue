@@ -14,12 +14,17 @@
           v-model="filSetId"
           class="header-set-filter"
           size="small"
+          popper-class="pm-set-filter-popper"
           clearable
           filterable
           placeholder="全部项目"
           @change="onSetFilterChange"
         >
           <el-option v-for="s in sets" :key="s.id" :label="s.name" :value="s.id" />
+          <!-- 固定底部栏：不随选项区滚动 -->
+          <template #footer>
+            <button class="pm-set-mgr" @click.stop="setMgrShow = true">管理项目集</button>
+          </template>
         </el-select>
         <div class="header-search">
           <svg class="search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
@@ -36,19 +41,6 @@
           前往日历
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </button>
-        <!-- 原顶部横条右侧的三个入口：管理项目集 / 全局搜索 / 消息中心 -->
-        <div class="header-icon-group">
-          <button class="header-icon-btn" title="管理项目集" @click="setMgrShow = true">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          </button>
-          <button class="header-icon-btn" title="全局搜索（Ctrl+F）" @click="searchShow = true">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          </button>
-          <button class="header-icon-btn" title="消息中心" @click="msgShow = true">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-            <span v-if="unread > 0" class="unread-badge" :title="`${unread} 条未读消息`">{{ unread > 99 ? '99+' : unread }}</span>
-          </button>
-        </div>
       </div>
     </div>
 
@@ -128,8 +120,6 @@
 
     <!-- 自原顶部横条迁入的三个弹窗 -->
     <ProjectSetManagerPanel v-model="setMgrShow" :sets="sets" @changed="$emit('changed')" @confirm-ask="$emit('confirm-ask', $event)" />
-    <MessageCenterPanel v-model="msgShow" @changed="loadUnread" />
-    <SearchPanel v-model="searchShow" />
   </div>
 </template>
 
@@ -144,8 +134,6 @@ import ProjectFormModal from "./ProjectFormModal.vue";
 import ArchivedProjectsModal from "./ArchivedProjectsModal.vue";
 import StatusGroupConfigModal from "./StatusGroupConfigModal.vue";
 import ProjectSetManagerPanel from "./ProjectSetManagerPanel.vue";
-import MessageCenterPanel from "../MessageCenterPanel.vue";
-import SearchPanel from "../../../components/SearchPanel.vue";
 import { getUnreadCount } from "../../../api/modules/message.js";
 
 const props = defineProps({
@@ -308,20 +296,8 @@ watch(
   (v) => { filSetId.value = v || null; }
 );
 
-// ===== 自原顶部横条迁入：管理项目集 / 全局搜索 / 消息中心 =====
+// ===== 管理项目集弹窗（入口在下拉面板底部固定栏） =====
 const setMgrShow = ref(false);
-const searchShow = ref(false);
-const msgShow = ref(false);
-const unread = ref(0);
-
-async function loadUnread() {
-  try {
-    const res = await getUnreadCount({}, { silent: true });
-    if (res?.ok) unread.value = res.data.unread || 0;
-  } catch { /* ignore */ }
-}
-// 面板打开时先刷一次角标（读/删后的 @changed 已覆盖，此处兜底面板外变化）
-watch(msgShow, (v) => { if (v) loadUnread(); });
 
 // ===== Project Form =====
 const form = reactive({ show: false, id: "", data: null, mode: "create" });
@@ -484,13 +460,14 @@ defineExpose({ load, setFilter, filSetId });
   align-items: center;
 }
 
-/* 项目集筛选下拉：高度/圆角/字号与右侧搜索框严格对齐（31px 内容高 + radius-md） */
+/* 项目集筛选下拉：高度/圆角/字号与右侧搜索框严格对齐（32px = 7px 上下内边距 ×2 + 行高 16px + 边框 2px） */
 .header-set-filter {
   flex: 0 0 auto;
   width: 130px;
 }
 .header-set-filter :deep(.el-select__wrapper) {
-  min-height: 31px;
+  height: 32px;
+  min-height: 32px;
   padding: 0 26px 0 10px;
   border-radius: var(--radius-md);
   box-shadow: 0 0 0 1px var(--border-light) inset;
@@ -512,46 +489,63 @@ defineExpose({ load, setFilter, filSetId });
   color: var(--text-tertiary);
 }
 
-/* 头部图标组（自顶部横条迁入）：管理项目集 / 全局搜索 / 消息中心 */
-.header-icon-group {
+/* 全局搜索 / 消息中心图标已迁回顶部导航条，头部不再保留图标组 */
+
+/* ===== 项目集下拉面板（非 scoped：popper 挂到 body，必须用全局选择器）===== */
+/* 固定高度 260px；选项区内部滚动，「管理项目集」作为 footer 钉在底部不跟随滚动 */
+.pm-set-filter-popper .el-select-dropdown {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  max-height: 260px;
+  height: 260px;
+  overflow: hidden;
+}
+/* footer 已钉底，搜索输入框与空态也保持弹性不挤压 */
+.pm-set-filter-popper .el-select-dropdown__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 0;
+}
+.pm-set-filter-popper .el-select-dropdown__footer {
+  flex: 0 0 auto;
+  padding: 0;
+  border-top: 1px solid var(--border-light);
+  background: var(--bg-card);
+}
+.pm-set-filter-popper .el-select-dropdown__empty {
+  flex: 1 1 auto;
+  padding: 20px 0;
+}
+/* 「管理项目集」入口行 */
+.pm-set-mgr {
   display: flex;
   align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-.header-icon-btn {
-  position: relative;
-  width: 26px;
-  height: 26px;
+  gap: 6px;
+  width: 100%;
+  padding: 9px 12px;
   border: none;
-  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all var(--duration-fast) var(--ease-out);
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
-.header-icon-btn:hover { background: var(--bg-hover); color: var(--text); }
-.unread-badge {
-  position: absolute;
-  top: -4px;
-  right: -5px;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: var(--accent-warm);
-  color: #fff;
-  font-size: 9.5px;
-  font-weight: 700;
-  line-height: 15px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  box-shadow: 0 0 0 2px var(--bg-card);
+.pm-set-mgr::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'/%3E%3C/svg%3E") center / contain no-repeat;
+  flex-shrink: 0;
+  opacity: 0.75;
 }
+.pm-set-mgr:hover { background: var(--bg-hover); color: var(--text); }
+.pm-set-mgr:hover::before { opacity: 1; }
 
 /* 常显搜索框 */
 .header-search {
