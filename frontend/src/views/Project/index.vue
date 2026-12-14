@@ -81,10 +81,13 @@
           <el-select v-if="tab === 'requirements'" v-model="requirementStatus" class="plan-status-select" size="small" @click.stop>
             <el-option v-for="s in REQUIREMENT_STATUS_FILTERS" :key="s" :label="s" :value="s" />
           </el-select>
-          <!-- 需求排序：默认排序 / 等级排序，切换即时刷新 -->
+          <!-- 方案排序：默认 / 时间 / 名称（方案无优先级字段，不提供等级排序） -->
+          <el-select v-if="tab === 'plans'" v-model="planSort" class="sort-select" size="small" @click.stop title="方案排序">
+            <el-option v-for="opt in PLAN_SORT_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
+          </el-select>
+          <!-- 需求排序：默认 / 时间 / 名称 / 等级，切换即时刷新 -->
           <el-select v-if="tab === 'requirements'" v-model="requirementSort" class="sort-select" size="small" @click.stop title="需求排序">
-            <el-option label="默认排序" value="default" />
-            <el-option label="等级排序" value="priority" />
+            <el-option v-for="opt in REQUIREMENT_SORT_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
           </el-select>
           <!-- 审计筛选：行为下拉 + 时间范围（daterange，与其他 tab 对齐右上角） -->
           <el-select v-if="tab === 'audit'" v-model="auditAction" class="audit-filter-action" size="small" clearable placeholder="全部行为" @click.stop>
@@ -642,12 +645,12 @@ const sortOptions = [
 const tasksState = usePersistedTabState(() => `${props.projectId}-tasks`, { search: "", sort: "default" });
 // ：需求/方案 tab 的状态筛选随存档持久化恢复（去除 skipRestore），切换项目/重进页面保持上次筛选；搜索词/排序/状态均持久化
 const requirementsState = usePersistedTabState(() => `${props.projectId}-requirements`, { search: "", status: "全部", sort: "default" }, 300);
-const plansState = usePersistedTabState(() => `${props.projectId}-plans`, { search: "", status: "全部" }, 300);
+const plansState = usePersistedTabState(() => `${props.projectId}-plans`, { search: "", status: "全部", sort: "default" }, 300);
 const filesState = usePersistedTabState(() => `${props.projectId}-files`, { search: "", sort: "default" });
 const auditState = usePersistedTabState(() => `${props.projectId}-audit`, { action: "", dateRange: [] });
 const { search: taskSearch, sort: taskSort } = toRefs(tasksState);
 const { search: requirementSearch, status: requirementStatus, sort: requirementSort } = toRefs(requirementsState);
-const { search: planSearch, status: planStatus } = toRefs(plansState);
+const { search: planSearch, status: planStatus, sort: planSort } = toRefs(plansState);
 const { search: fileSearch, sort: fileSort } = toRefs(filesState);
 const { action: auditAction, dateRange: auditDateRange } = toRefs(auditState);
 
