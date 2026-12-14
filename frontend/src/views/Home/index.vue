@@ -1,19 +1,14 @@
 <template>
   <div class="home-wrap">
-    <ProjectSetTabs
-      :sets="sets"
-      :selected-id="selSetId"
-      @select-set="onSelectSet"
-      @changed="load"
-      @confirm-ask="onConfirm"
-      @reorder="onReorder"
-    />
+    <!-- 项目集筛选已下沉到 ProjectPanel 头部的下拉，原顶部横条移除 -->
     <ProjectPanel
       v-if="selSetId !== 'inbox'"
       ref="projPanel"
       :sets="sets"
+      :selected-set-id="filSetId"
       :refresh-key="refreshKey"
       @open-project="$emit('open-project', $event)"
+      @set-filter="onSelectSet"
       @go-calendar="() => $emit('go-calendar', selSetId)"
       @changed="load"
       @confirm-ask="onConfirm"
@@ -31,11 +26,10 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted, nextTick } from "vue";
-import { listProjectSets, createProjectSet, deleteProjectSet, reorderProjectSets } from "../../api/modules/projectSet.js";
+import { ref, watch, onMounted } from "vue";
+import { listProjectSets, deleteProjectSet } from "../../api/modules/projectSet.js";
 import { deleteProject, updateProject } from "../../api/modules/project.js";
 import { toast } from "../../toast.js";
-import ProjectSetTabs from "./components/ProjectSetTabs.vue";
 import ProjectPanel from "./components/ProjectPanel.vue";
 import QuickTaskPanel from "./components/QuickTaskPanel.vue";
 import CapabilityCheatSheet from "../../components/CapabilityCheatSheet.vue";
@@ -52,6 +46,8 @@ function saveState(k, v) {
 
 // ===== Data =====
 const sets = ref([]);
+// 当前项目集筛选：null = 全部项目（与 ProjectPanel 共用）；'inbox' 仅用于临时任务旧状态兼容
+const filSetId = ref(null);
 const selSetId = ref(null);
 const projPanel = ref(null);
 
@@ -66,26 +62,14 @@ async function refresh() {
   projPanel.value?.load();
 }
 
+// ProjectPanel 下拉变更（含清空为全部项目）
 function onSelectSet(id) {
-  selSetId.value = id;
-  if (id === "inbox") return; // 临时任务页签：不触项目过滤
-  // 从 inbox 切回时 ProjectPanel 刚重新挂载，等 nextTick 后再设过滤
-  nextTick(() => projPanel.value?.setFilter(id));
+  const v = id || null;
+  filSetId.value = v;
+  selSetId.value = v;
 }
 
-// tabs 拖拽/弹窗排序：按新顺序重排 sets，并持久化到后端
-async function onReorder(ids) {
-  const map = new Map(sets.value.map((s) => [s.id, s]));
-  sets.value = ids.map((id) => map.get(id)).filter(Boolean);
-  const res = await reorderProjectSets({ ids }, { silent: true });
-  if (res?.ok) {
-    load(); // 刷新拿到后端最新 sort，保持顺序
-  } else {
-    toast(res?.error || "排序保存失败", "error");
-    load(); // 失败回滚到后端顺序
-  }
-}
-
+// 项目集排序/新建/编辑入口随横条一同移除，这里只保留删除（列表回滚仍走 load）
 // ===== Confirm（编程式：confirmDialog 统一取号，永远最顶） =====
 async function onConfirm(e) {
   const ok = await confirmDialog({ message: e.message, confirmText: e.confirmText || "确认删除" });
@@ -110,14 +94,19 @@ onMounted(async () => {
   await load();
   try {
     const s = JSON.parse(localStorage.getItem(STATE_KEY) || "{}");
-    if (s.selSetId !== undefined) {
-      selSetId.value = s.selSetId;
-      projPanel.value?.setFilter(s.selSetId);
+    if (s.filSetId !== undefined) {
+      filSetId.value = s.filSetId;
+      selSetId.value = s.filSetId;
+    } else if (s.selSetId !== undefined) {
+      // 兼容旧存档：inbox 已无升格为筛选条件，忽略
+      const v = s.selSetId === "inbox" ? null : s.selSetId;
+      filSetId.value = v;
+      selSetId.value = v;
     }
   } catch {}
 });
 
-watch(selSetId, (v) => saveState("selSetId", v));
+watch(filSetId, (v) => saveState("filSetId", v));
 
 defineExpose({ refresh });
 </script>
