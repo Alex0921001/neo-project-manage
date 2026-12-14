@@ -460,19 +460,26 @@ defineExpose({ load, setFilter, filSetId });
   align-items: center;
 }
 
-/* 项目集筛选下拉：高度/圆角/字号与右侧搜索框严格对齐（32px = 7px 上下内边距 ×2 + 行高 16px + 边框 2px） */
+/* 项目集筛选下拉：与右侧搜索框同为 32px 固定高（不依赖 line-height 推算） */
 .header-set-filter {
   flex: 0 0 auto;
-  width: 130px;
+  width: 180px;
 }
 .header-set-filter :deep(.el-select__wrapper) {
   height: 32px;
   min-height: 32px;
+  max-height: 32px;
+  box-sizing: border-box;
   padding: 0 26px 0 10px;
   border-radius: var(--radius-md);
   box-shadow: 0 0 0 1px var(--border-light) inset;
   font-size: 12.5px;
   background: var(--bg-card);
+}
+.header-set-filter :deep(.el-select__selection) {
+  height: 30px;
+  min-height: 30px;
+  align-items: center;
 }
 .header-set-filter :deep(.el-select__wrapper:hover) {
   box-shadow: 0 0 0 1px var(--border) inset;
@@ -564,10 +571,13 @@ defineExpose({ load, setFilter, filSetId });
 }
 .header-search .search-input {
   width: 100%;
-  padding: 7px 30px 7px 30px;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 30px;
   border: 1px solid var(--border-light);
   border-radius: var(--radius-md);
   font-size: 12.5px;
+  line-height: 30px;
   background: var(--bg-card);
   color: var(--text);
   outline: none;
