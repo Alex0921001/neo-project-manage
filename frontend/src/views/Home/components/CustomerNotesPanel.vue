@@ -22,14 +22,13 @@
           </div>
         </div>
 
-        <!-- 展示态：富文本 HTML（服务端已清洗）；老纯文本由 formatDescription 转成安全 HTML -->
+        <!-- 展示态：富文本 HTML（服务端已清洗）；老纯文本由 formatDescription 转成安全 HTML。单击即可编辑 -->
         <div
           v-else
           class="cn-content rich-view"
-          title="双击编辑"
+          title="点击编辑"
           v-html="formatDescription(n.content)"
-          @click="onRichClick"
-          @dblclick="startEdit(n)"
+          @click="onNoteClick(n, $event)"
         ></div>
       </div>
 
@@ -41,9 +40,24 @@
       <el-image-viewer v-if="viewerVisible" :url-list="[viewerSrc]" @close="viewerVisible = false" />
     </teleport>
 
-    <!-- 底部输入：富文本（支持插图），无提交按钮，Ctrl+Enter 提交 -->
+    <!-- 拖动手柄：上下拖动调节输入区高度，展示区自动伸缩 -->
+    <div
+      class="cn-splitter"
+      :class="{ dragging: resizing }"
+      role="separator"
+      aria-orientation="horizontal"
+      title="拖动调节输入区高度（双击恢复默认）"
+      tabindex="0"
+      @pointerdown="onSplitterDown"
+      @dblclick="resetComposerHeight"
+      @keydown.up.prevent="nudgeComposer(-20)"
+      @keydown.down.prevent="nudgeComposer(20)"
+    ></div>
+
+    <!-- 底部输入：富文本（支持插图），无提交按钮，Ctrl+Enter 提交；高度可拖动 -->
     <div
       class="cn-composer"
+      :style="{ height: composerHeight + 'px' }"
       @keydown.ctrl.enter.prevent="submit"
       @keydown.meta.enter.prevent="submit"
     >
@@ -58,7 +72,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { listCustomerNotes, createCustomerNote, updateCustomerNote, deleteCustomerNote } from "../../../api/modules/customer.js";
 import { toast } from "../../../toast.js";
 import { confirmDialog } from "../../../utils/confirm.js";
@@ -76,6 +90,72 @@ const emit = defineEmits(["count-change"]);
 
 // RichEditor 的插图按钮由 projectId 是否非空决定是否启用；客户场景传客户 id 解锁插图
 const editableProjectId = computed(() => props.customer?.id || "");
+
+// ===== 输入区高度（可拖动，记住上次高度）=====
+const COMPOSER_DEFAULT = 200;
+const COMPOSER_MIN = 140;
+const COMPOSER_MAX = 520;
+const COMPOSER_KEY = "neo-pm:customer-notes-composer-height";
+
+function loadComposerHeight() {
+  try {
+    const v = Number(localStorage.getItem(COMPOSER_KEY));
+    if (Number.isFinite(v) && v >= COMPOSER_MIN) return Math.min(v, COMPOSER_MAX);
+  } catch { /* 存储不可用时用默认值 */ }
+  return COMPOSER_DEFAULT;
+}
+const composerHeight = ref(loadComposerHeight());
+const resizing = ref(false);
+let dragStartY = 0;
+let dragStartH = 0;
+
+function clampHeight(h) {
+  return Math.min(COMPOSER_MAX, Math.max(COMPOSER_MIN, Math.round(h)));
+}
+function persistComposerHeight() {
+  try { localStorage.setItem(COMPOSER_KEY, String(composerHeight.value)); } catch { /* 忽略 */ }
+}
+function onSplitterDown(e) {
+  if (e.button !== undefined && e.button !== 0) return;
+  resizing.value = true;
+  dragStartY = e.clientY;
+  dragStartH = composerHeight.value;
+  window.addEventListener("pointermove", onSplitterMove);
+  window.addEventListener("pointerup", onSplitterUp);
+  window.addEventListener("pointercancel", onSplitterUp);
+  document.body.style.userSelect = "none";
+  document.body.style.cursor = "row-resize";
+  e.preventDefault();
+}
+function onSplitterMove(e) {
+  // 上拖变大、下拖变小（输入区在底部，高度与指针位移反向）
+  composerHeight.value = clampHeight(dragStartH - (e.clientY - dragStartY));
+}
+function onSplitterUp() {
+  resizing.value = false;
+  window.removeEventListener("pointermove", onSplitterMove);
+  window.removeEventListener("pointerup", onSplitterUp);
+  window.removeEventListener("pointercancel", onSplitterUp);
+  document.body.style.userSelect = "";
+  document.body.style.cursor = "";
+  persistComposerHeight();
+}
+function nudgeComposer(delta) {
+  composerHeight.value = clampHeight(composerHeight.value + delta);
+  persistComposerHeight();
+}
+function resetComposerHeight() {
+  composerHeight.value = COMPOSER_DEFAULT;
+  persistComposerHeight();
+}
+// 拖动中卸载（关弹窗）：清掉全局监听，避免泄漏
+onBeforeUnmount(() => {
+  window.removeEventListener("pointermove", onSplitterMove);
+  window.removeEventListener("pointerup", onSplitterUp);
+  window.removeEventListener("pointercancel", onSplitterUp);
+  document.body.style.userSelect = "";
+  document.body.style.cursor = "";
+});
 
 const notes = ref([]);
 const loading = ref(false);
@@ -133,6 +213,19 @@ async function submit() {
   } finally {
     submitting.value = false;
   }
+}
+
+/** 单击便利贴内容即进入编辑；点图片仍走放大预览，点链接不拦截 */
+function onNoteClick(n, e) {
+  const t = e.target;
+  if (t && t.tagName === "IMG") {
+    onRichClick(e);
+    return;
+  }
+  if (t && t.closest && t.closest("a")) return;
+  // 已在编辑态时不再重复触发
+  if (editingId.value === n.id) return;
+  startEdit(n);
 }
 
 /** 进入编辑：老纯文本先转成安全 HTML，避免换行在编辑器里被吞 */
@@ -279,16 +372,62 @@ function fmtTime(iso) {
   color: var(--text-tertiary);
 }
 
-/* 底部输入：富文本编辑器，撑满宽度；不再有「添加」按钮，Ctrl+Enter 提交 */
+/* 拖动手柄：代替原输入区上分割线，可上下拖动调节输入区高度 */
+.cn-splitter {
+  flex-shrink: 0;
+  height: 12px;
+  cursor: row-resize;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  outline: none;
+}
+.cn-splitter::before {
+  content: "";
+  width: 100%;
+  height: 1px;
+  background: var(--border-light);
+}
+.cn-splitter::after {
+  content: "";
+  position: absolute;
+  width: 44px;
+  height: 4px;
+  border-radius: 3px;
+  background: var(--border-light);
+  transition: background var(--duration-fast) var(--ease-out), opacity var(--duration-fast) var(--ease-out);
+}
+.cn-splitter:hover::after,
+.cn-splitter.dragging::after,
+.cn-splitter:focus-visible::after {
+  background: var(--accent);
+}
+
+/* 底部输入：富文本编辑器；高度由拖动手柄控制（默认偏小，把空间让给便利贴墙） */
 .cn-composer {
   flex-shrink: 0;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-light);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding-top: 2px;
 }
-.cn-composer :deep(.rich-content) { min-height: 150px; }
-.cn-composer :deep(.ProseMirror) { min-height: 128px; }
+.cn-composer :deep(.rich-editor) {
+  flex: 1;
+  min-height: 0;
+}
+.cn-composer :deep(.rich-content) {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.cn-composer :deep(.ProseMirror) {
+  min-height: 40px;
+}
 .cn-hint {
+  flex-shrink: 0;
   margin-top: 6px;
   text-align: right;
   font-size: 11px;

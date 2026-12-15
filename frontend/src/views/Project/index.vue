@@ -814,7 +814,10 @@ function onDeleteProject() {
 async function doEditProject(d) {
   if (!d.name.trim()) return toast("请输入名称", "error");
   const members = d.members || [];
-  const res = await updateProject(props.projectId, { name: d.name.trim(), description: d.description.trim(), planStart: d.planStart, planEnd: d.planEnd, status: d.status, projectSetId: d.projectSetId, members }, { silent: true });
+  const payload = { name: d.name.trim(), description: d.description.trim(), planStart: d.planStart, planEnd: d.planEnd, status: d.status, projectSetId: d.projectSetId, members };
+  // 项目客户：只在表单传了数组时带上；后端按数组整份覆盖关联表
+  if (Array.isArray(d.customerIds)) payload.customerIds = d.customerIds;
+  const res = await updateProject(props.projectId, payload, { silent: true });
   if (res.ok) { toast("已更新"); showEditModal.value = false; loadProject(); }
   else toast(res.error || "更新失败", "error");  // 重复 toast 被 toast.js 内容去重
 }

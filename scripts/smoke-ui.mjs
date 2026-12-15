@@ -248,6 +248,48 @@ try {
   check("便利贴右上角有时间和删除", rd?.time === true && rd?.delBtn === true);
   check("富文本工具栏可插图（图片按钮可用）", rd?.imgButtonEnabled === true);
   check("提交后输入区仍在", rd?.editorBack === true);
+
+  // 单击便利贴即进入编辑（无需双击）
+  ev(`document.querySelector('.cn-content')?.click()`);
+  wait(900);
+  const editOn = json(ev(`JSON.stringify({ editing: !!document.querySelector('.cn-edit .ProseMirror'), saveBtn: !!document.querySelector('.cn-edit .cn-mini.primary') })`));
+  check("单击便利贴进入编辑态", editOn?.editing === true && editOn?.saveBtn === true, JSON.stringify(editOn));
+  ev(`document.querySelector('.cn-edit .cn-mini')?.click()`);
+  wait(500);
+  check("取消编辑回到展示态", ev(`!!document.querySelector('.cn-content') && !document.querySelector('.cn-edit')`) === "true");
+
+  // 输入区：有拖动手柄、默认矮、展示区更大；拖动可调高；双击恢复默认
+  const split = json(ev(`JSON.stringify((() => {
+    const sp = document.querySelector('.cn-splitter');
+    const box = document.querySelector('.cn-composer');
+    const wall = document.querySelector('.cn-wall');
+    return {
+      hasSplitter: !!sp,
+      composerH: box ? Math.round(box.getBoundingClientRect().height) : 0,
+      wallH: wall ? Math.round(wall.getBoundingClientRect().height) : 0,
+    };
+  })())`));
+  check("输入区有拖动手柄", split?.hasSplitter === true, JSON.stringify(split));
+  check("展示区高度大于输入区", split?.wallH > split?.composerH, JSON.stringify(split));
+  // 拖动：pointerdown 后 pointermove 上拖 60px，等 Vue 更新后量高度（不能同一 tick 量）
+  ev(`(() => {
+    const sp = document.querySelector('.cn-splitter');
+    if (!sp) return false;
+    window.__cnBefore = document.querySelector('.cn-composer').getBoundingClientRect().height;
+    const y = sp.getBoundingClientRect().top + 6;
+    window.__cnY = y;
+    sp.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientY: y, button: 0 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientY: y - 60 }));
+    return true;
+  })()`);
+  wait(500);
+  ev(`window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientY: window.__cnY - 60 }))`);
+  wait(300);
+  const drag = json(ev(`JSON.stringify({ ok: true, before: Math.round(window.__cnBefore || 0), after: Math.round(document.querySelector('.cn-composer')?.getBoundingClientRect().height || 0) })`));
+  check("拖动分割线上拖可加高输入区", drag?.ok === true && drag.after - drag.before >= 50, JSON.stringify(drag));
+  // 双击恢复默认，避免把拖高的值留给下次调试
+  ev(`document.querySelector('.cn-splitter')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  wait(400);
   shot("notes");
   esc();
 
