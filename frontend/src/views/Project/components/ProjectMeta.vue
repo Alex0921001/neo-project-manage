@@ -86,6 +86,26 @@
         </div>
       </div>
 
+      <div class="meta-item meta-item-customers">
+        <div class="meta-label">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          项目客户
+        </div>
+        <div class="meta-value meta-customers">
+          <template v-if="customerTags.length">
+            <button
+              v-for="c in customerTags"
+              :key="c.id"
+              class="customer-tag"
+              :title="`查看客户「${c.name}」`"
+              @click="$emit('open-customer', c)"
+            >{{ c.name }}</button>
+            <span v-if="customerMore > 0" class="team-more" :title="`${customerMore} 个客户`">+{{ customerMore }}</span>
+          </template>
+          <span v-else class="meta-empty">未指定</span>
+        </div>
+      </div>
+
       <div class="meta-item meta-item-progress">
         <div class="meta-label">
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
@@ -112,7 +132,7 @@ const props = defineProps({
   project: Object,
   setLabel: { type: String, default: "" },
 });
-const emit = defineEmits(["edit", "back", "delete", "change-status", "archive", "unarchive", "search"]);
+const emit = defineEmits(["edit", "back", "delete", "change-status", "archive", "unarchive", "search", "open-customer"]);
 
 // ===== 描述（纯文本展示） =====
 const descText = computed(() => richTextToPlain(props.project?.description || ""));
@@ -213,6 +233,10 @@ const countdownClass = computed(() => `countdown-${countdown.value?.kind || "neu
 // 成员 tag（前 3 个 + 溢出计数）
 const teamTags = computed(() => (props.project?.members || []).slice(0, 3));
 const teamMore = computed(() => Math.max(0, (props.project?.members || []).length - 3));
+
+// 项目客户（前 3 个 + 溢出计数，点击打开客户明细弹窗）
+const customerTags = computed(() => (props.project?.customers || []).slice(0, 3));
+const customerMore = computed(() => Math.max(0, (props.project?.customers || []).length - 3));
 
 // 进度
 const progressPercent = computed(() => {
@@ -341,7 +365,7 @@ const progressPercent = computed(() => {
 /* ===== 元数据行 ===== */
 .meta-row {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
   border-top: 1px solid var(--border-light);
   padding-top: 12px;
@@ -409,6 +433,37 @@ const progressPercent = computed(() => {
   color: var(--text-secondary);
 }
 .meta-empty { color: var(--text-tertiary); font-weight: 400; font-style: italic; }
+
+/* 项目客户 tag（可点击，打开客户明细弹窗） */
+.meta-customers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.customer-tag {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px 8px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.7;
+  font-family: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-out);
+}
+.customer-tag:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 
 /* 进度 */
 .meta-item-progress { min-width: 120px; }

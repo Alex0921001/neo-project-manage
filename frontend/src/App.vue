@@ -12,6 +12,7 @@
       v-if="projectId"
       :project-id="projectId"
       @back="goBack"
+      @open-project="openProject"
     />
 
     <div id="toast-container"></div>

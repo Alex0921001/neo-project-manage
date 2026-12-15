@@ -55,13 +55,15 @@ const props = defineProps({
   quickCount: { type: Number, default: 0 },
   // 全部项目总条数
   projectCount: { type: Number, default: 0 },
+  // 客户总条数
+  customerCount: { type: Number, default: 0 },
 });
 defineEmits(["select"]);
 
 const tabItems = computed(() => [
   { key: "inbox", label: "临时任务", count: props.quickCount, tip: "临时任务（不归属任何项目）" },
   { key: "all", label: "全部项目", count: props.projectCount, tip: "全部项目" },
-  { key: "customer", label: "客户管理", count: undefined, tip: "客户管理（建设中）" },
+  { key: "customer", label: "客户管理", count: props.customerCount, tip: "客户管理" },
 ]);
 
 // ===== 溢出左右箭头 =====

@@ -70,8 +70,8 @@
     <FormDialog
       v-model:show="formShow"
       :title="formMode === 'create' ? '新建客户' : '编辑客户'"
-      :width="440"
-      :height="330"
+      :width="520"
+      :height="460"
       :form="form"
       :rules="formRules"
       :saving="saving"
@@ -109,7 +109,7 @@ import CustomerFilesModal from "./components/CustomerFilesModal.vue";
 import CustomerNotesModal from "./components/CustomerNotesModal.vue";
 import CustomerProjectsModal from "./components/CustomerProjectsModal.vue";
 
-defineEmits(["open-project"]);
+const emit = defineEmits(["open-project", "count-change"]);
 
 const list = ref([]);
 const keyword = ref("");
@@ -132,8 +132,11 @@ async function load() {
   loading.value = true;
   try {
     const res = await listCustomers();
-    if (res?.ok) list.value = res.data || [];
-    else toast(res?.error || "加载客户失败", "error");
+    if (res?.ok) {
+      list.value = res.data || [];
+      // 同步顶部「客户管理」tab 的数量
+      emit("count-change", list.value.length);
+    } else toast(res?.error || "加载客户失败", "error");
   } finally {
     loading.value = false;
   }

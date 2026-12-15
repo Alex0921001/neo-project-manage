@@ -5,6 +5,7 @@
       :value="tab"
       :quick-count="quickCount"
       :project-count="projectCount"
+      :customer-count="customerCount"
       @select="switchTab"
     />
 
@@ -35,6 +36,7 @@
       v-else-if="tab === 'customer'"
       ref="customerPageRef"
       @open-project="$emit('open-project', $event)"
+      @count-change="customerCount = $event"
     />
 
     <!-- 右下角功能速查入口 -->
@@ -47,6 +49,7 @@ import { ref, watch, onMounted, nextTick } from "vue";
 import { listProjectSets, deleteProjectSet } from "../../api/modules/projectSet.js";
 import { deleteProject, updateProject } from "../../api/modules/project.js";
 import { listQuickTasks } from "../../api/modules/quickTask.js";
+import { listCustomers } from "../../api/modules/customer.js";
 import { toast } from "../../toast.js";
 import { confirmDialog } from "../../utils/confirm.js";
 import HomeTopTabs from "./components/HomeTopTabs.vue";
@@ -76,6 +79,7 @@ const setFilterId = ref(null);
 const refreshKey = ref(0);
 const quickCount = ref(0);
 const projectCount = ref(0);
+const customerCount = ref(0);
 const allPageRef = ref(null);
 const customerPageRef = ref(null);
 
@@ -91,6 +95,13 @@ async function loadQuickCount() {
   try {
     const res = await listQuickTasks({}, { silent: true });
     if (res?.ok) quickCount.value = (res.data || []).filter((t) => t.status === "active").length;
+  } catch { /* ignore */ }
+}
+
+async function loadCustomerCount() {
+  try {
+    const res = await listCustomers({}, { silent: true });
+    if (res?.ok) customerCount.value = (res.data || []).length;
   } catch { /* ignore */ }
 }
 
@@ -115,6 +126,7 @@ async function refresh() {
   refreshKey.value++;
   await load();
   await loadQuickCount();
+  await loadCustomerCount();
   allPageRef.value?.refresh();
 }
 
@@ -144,6 +156,7 @@ async function onConfirm(e) {
 onMounted(async () => {
   await load();
   await loadQuickCount();
+  await loadCustomerCount();
   try {
     const s = JSON.parse(localStorage.getItem(STATE_KEY) || "{}");
     if (TABS.includes(s.tab)) tab.value = s.tab;

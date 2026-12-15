@@ -16,7 +16,7 @@
 
     <!-- 主区：详情卡（单列，无日历） -->
     <div class="detail-main">
-      <ProjectMeta :project="p" :set-label="currentSetLabel" @edit="showEditModal = true" @back="$emit('back')" @delete="onDeleteProject" @change-status="changeStatus" @archive="onArchiveProject" @unarchive="onUnarchiveProject" @search="searchShow = true" />
+      <ProjectMeta :project="p" :set-label="currentSetLabel" @edit="showEditModal = true" @back="$emit('back')" @delete="onDeleteProject" @change-status="changeStatus" @archive="onArchiveProject" @unarchive="onUnarchiveProject" @search="searchShow = true" @open-customer="openCustomerDetail" />
     </div>
 
     <!-- 项目概览：折叠面板，summary 数据随 loadProject 联动刷新 -->
@@ -270,6 +270,13 @@
       @save="doEditProject"
     />
 
+    <!-- 项目客户明细弹窗（ProjectMeta 项目客户 tag 点击打开） -->
+    <CustomerDetailModal
+      v-model="customerDetailShow"
+      :customer="activeCustomer"
+      @open-project="(id) => $emit('open-project', id)"
+    />
+
     <!-- 批注管理大屏弹窗（任务 tab 右上角按钮打开） -->
     <AnnotationManagerModal
       v-model="annotManageShow"
@@ -315,13 +322,22 @@ import { confirmDialog } from "../../utils/confirm.js";
 import SearchPanel from "../../components/SearchPanel.vue";
 import { consumeJumpMark } from "../../utils/jump.js";
 import ProjectFormModal from "../Home/components/ProjectFormModal.vue";
+import CustomerDetailModal from "../Home/components/CustomerDetailModal.vue";
 import AnnotationManagerModal from "./components/AnnotationManagerModal.vue";
 import CalendarModal from "../../components/CalendarModal.vue";
 import draggable from "vuedraggable";
 import TabConfigModal from "./components/TabConfigModal.vue";
 
 const props = defineProps({ projectId: String });
-const emit = defineEmits(["back"]);
+const emit = defineEmits(["back", "open-project"]);
+
+// 项目客户明细弹窗
+const customerDetailShow = ref(false);
+const activeCustomer = ref(null);
+function openCustomerDetail(customer) {
+  activeCustomer.value = customer;
+  customerDetailShow.value = true;
+}
 
 const p = ref(null);
 const allSets = ref([]);

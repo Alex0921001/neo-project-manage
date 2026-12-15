@@ -85,7 +85,13 @@ function handleApi(method, p, q, body, res) {
   if (m && method === "PUT") return json(res, 200, { ok: true, data: data.setProjectCustomers(m[1], body?.customerIds) });
 
   m = p.match(/^\/projects\/([^/]+)$/);
-  if (m && method === "GET") return json(res, 200, { ok: true, data: data.getProject(m[1]) });
+  if (m && method === "GET") {
+    const project = data.getProject(m[1]);
+    if (!project) return json(res, 404, { ok: false, error: "项目不存在" });
+    // 与真实路由一致：详情一并返回关联客户（customers 展示 + customerIds 绑定）
+    const customers = data.listProjectCustomers(project.id);
+    return json(res, 200, { ok: true, data: { ...project, customers, customerIds: customers.map((x) => x.id) } });
+  }
   if (m && method === "PUT") {
     const proj = data.updateProject(m[1], body);
     if (Array.isArray(body.customerIds)) data.setProjectCustomers(m[1], body.customerIds);
