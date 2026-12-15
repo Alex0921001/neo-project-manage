@@ -249,11 +249,26 @@ try {
   check("富文本工具栏可插图（图片按钮可用）", rd?.imgButtonEnabled === true);
   check("提交后输入区仍在", rd?.editorBack === true);
 
-  // 单击便利贴即进入编辑（无需双击）
+  // 单击便利贴内容不进入编辑（改为右上角铅笔按钮触发）
   ev(`document.querySelector('.cn-content')?.click()`);
+  wait(500);
+  check("单击便利贴内容不进入编辑", ev(`!!document.querySelector('.cn-content') && !document.querySelector('.cn-edit')`) === "true");
+
+  // 铅笔按钮在删除按钮左侧，点铅笔进入编辑
+  const ops = json(ev(`JSON.stringify((() => {
+    const btns = [...document.querySelectorAll('.cn-ops .cn-op')];
+    const edit = btns.find((b) => b.title === '编辑备注');
+    const del = btns.find((b) => b.title === '删除备注');
+    if (!edit || !del) return { edit: !!edit, del: !!del };
+    const er = edit.getBoundingClientRect();
+    const dr = del.getBoundingClientRect();
+    return { edit: true, del: true, editLeftOfDel: Math.round(er.left) < Math.round(dr.left), sameRow: Math.abs(er.top - dr.top) < 2 };
+  })())`));
+  check("铅笔按钮在删除按钮左侧", ops?.edit === true && ops?.del === true && ops.editLeftOfDel === true && ops.sameRow === true, JSON.stringify(ops));
+  ev(`[...document.querySelectorAll('.cn-ops .cn-op')].find((b) => b.title === '编辑备注')?.click()`);
   wait(900);
   const editOn = json(ev(`JSON.stringify({ editing: !!document.querySelector('.cn-edit .ProseMirror'), saveBtn: !!document.querySelector('.cn-edit .cn-mini.primary') })`));
-  check("单击便利贴进入编辑态", editOn?.editing === true && editOn?.saveBtn === true, JSON.stringify(editOn));
+  check("点铅笔按钮进入编辑态", editOn?.editing === true && editOn?.saveBtn === true, JSON.stringify(editOn));
   ev(`document.querySelector('.cn-edit .cn-mini')?.click()`);
   wait(500);
   check("取消编辑回到展示态", ev(`!!document.querySelector('.cn-content') && !document.querySelector('.cn-edit')`) === "true");

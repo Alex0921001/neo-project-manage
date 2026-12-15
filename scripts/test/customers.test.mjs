@@ -163,6 +163,24 @@ test("客户项目列表：按开始时间倒序，无开始时间排最后", ()
   assert.deepEqual(list.map((x) => x.name), ["近期项目", "早期项目", "无日期项目"]);
 });
 
+test("客户项目列表：带项目集名称，未归类为 null", () => {
+  const { data } = freshData();
+  const c = data.createCustomer({ name: "客户E" });
+  const set = data.createProjectSet({ name: "PM" });
+  const p1 = data.createProject({ name: "有集项目", projectSetId: set.id });
+  const p2 = data.createProject({ name: "无集项目" });
+  data.setProjectCustomers(p1.id, [c.id]);
+  data.setProjectCustomers(p2.id, [c.id]);
+
+  const list = data.listCustomerProjects(c.id);
+  const a = list.find((x) => x.name === "有集项目");
+  const b = list.find((x) => x.name === "无集项目");
+  assert.equal(a.projectSetId, set.id);
+  assert.equal(a.projectSetName, "PM");
+  assert.equal(b.projectSetId, null);
+  assert.equal(b.projectSetName, null);
+});
+
 test("项目客户：不存在的客户 id 报错且不产生部分写入", () => {
   const { data } = freshData();
   const c = data.createCustomer({ name: "客户D" });

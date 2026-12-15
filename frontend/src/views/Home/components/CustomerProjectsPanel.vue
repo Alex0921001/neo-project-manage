@@ -20,6 +20,8 @@
           <div class="cp-card-head">
             <span class="cp-name">{{ p.name }}</span>
             <span v-if="p.archived" class="cp-archived">已归档</span>
+            <!-- 右上角：项目集名称 -->
+            <span v-if="p.projectSetName" class="cp-set" :title="`项目集：${p.projectSetName}`">{{ p.projectSetName }}</span>
           </div>
           <div class="cp-card-meta">
             <span class="cp-date">
@@ -162,6 +164,7 @@ function goProject(p) {
   margin-bottom: 6px;
 }
 .cp-name {
+  min-width: 0;
   font-size: 13px;
   font-weight: 600;
   color: var(--text);
@@ -176,6 +179,20 @@ function goProject(p) {
   background: var(--bg-hover);
   font-size: 10.5px;
   color: var(--text-tertiary);
+}
+/* 项目集名称：卡片右上角，超长截断 */
+.cp-set {
+  margin-left: auto;
+  flex-shrink: 0;
+  max-width: 40%;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cp-card-meta {
   display: flex;

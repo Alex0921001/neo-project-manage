@@ -3,9 +3,14 @@
     <!-- 便利贴墙：每行一条；高度由内容撑开，不设固定高度、不出现内部滚动条 -->
     <div class="cn-wall">
       <div v-for="(n, i) in notes" :key="n.id" class="cn-note" :class="`tone-${i % 5}`">
-        <button class="cn-del" title="删除备注" @click="askDelete(n)">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
+        <div class="cn-ops">
+          <button class="cn-op" title="编辑备注" @click="startEdit(n)">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          </button>
+          <button class="cn-op cn-del" title="删除备注" @click="askDelete(n)">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
         <div class="cn-time">{{ fmtTime(n.createdAt) }}</div>
 
         <!-- 编辑态：富文本编辑器（支持插图） -->
@@ -22,13 +27,12 @@
           </div>
         </div>
 
-        <!-- 展示态：富文本 HTML（服务端已清洗）；老纯文本由 formatDescription 转成安全 HTML。单击即可编辑 -->
+        <!-- 展示态：富文本 HTML（服务端已清洗）；老纯文本由 formatDescription 转成安全 HTML。点右上角铅笔进入编辑 -->
         <div
           v-else
           class="cn-content rich-view"
-          title="点击编辑"
           v-html="formatDescription(n.content)"
-          @click="onNoteClick(n, $event)"
+          @click="onRichClick"
         ></div>
       </div>
 
@@ -215,20 +219,7 @@ async function submit() {
   }
 }
 
-/** 单击便利贴内容即进入编辑；点图片仍走放大预览，点链接不拦截 */
-function onNoteClick(n, e) {
-  const t = e.target;
-  if (t && t.tagName === "IMG") {
-    onRichClick(e);
-    return;
-  }
-  if (t && t.closest && t.closest("a")) return;
-  // 已在编辑态时不再重复触发
-  if (editingId.value === n.id) return;
-  startEdit(n);
-}
-
-/** 进入编辑：老纯文本先转成安全 HTML，避免换行在编辑器里被吞 */
+/** 进入编辑：由右上角铅笔按钮触发；老纯文本先转成安全 HTML，避免换行在编辑器里被吞 */
 function startEdit(n) {
   editingId.value = n.id;
   editingText.value = formatDescription(n.content);
@@ -319,12 +310,21 @@ function fmtTime(iso) {
   font-size: 10.5px;
   color: rgba(0, 0, 0, 0.38);
   font-variant-numeric: tabular-nums;
-  padding-right: 20px;
+  padding-right: 46px;
 }
-.cn-del {
+/* 右上角操作区：编辑（铅笔）在左，删除在右；悬停显示 */
+.cn-ops {
   position: absolute;
   top: 6px;
   right: 6px;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+.cn-note:hover .cn-ops,
+.cn-note:focus-within .cn-ops { opacity: 1; }
+.cn-op {
   width: 20px;
   height: 20px;
   border: none;
@@ -335,10 +335,9 @@ function fmtTime(iso) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  opacity: 0;
   transition: all var(--duration-fast) var(--ease-out);
 }
-.cn-note:hover .cn-del { opacity: 1; }
+.cn-op:hover { background: rgba(0, 0, 0, 0.06); color: var(--accent); }
 .cn-del:hover { background: rgba(0, 0, 0, 0.06); color: var(--danger); }
 
 /* 富文本展示：不限制高度、不出现内部滚动条（长内容由便利贴撑开） */
