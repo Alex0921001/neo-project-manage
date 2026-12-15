@@ -12,10 +12,30 @@
     @cancel="$emit('close')"
     @save="submit"
   >
-    <!-- 第一行：名称 -->
-    <el-form-item label="名称" prop="name">
-      <el-input v-model="form.name" placeholder="项目名称" maxlength="20" show-word-limit />
-    </el-form-item>
+    <!-- 第一行：名称 + 项目客户（各占一半） -->
+    <div class="form-row">
+      <el-form-item label="名称" prop="name">
+        <el-input v-model="form.name" placeholder="项目名称" maxlength="20" show-word-limit />
+      </el-form-item>
+      <!-- 项目客户：多选下拉，可筛选可清空，非必填 -->
+      <el-form-item label="项目客户">
+        <el-select
+          v-model="form.customerIds"
+          multiple
+          filterable
+          clearable
+          collapse-tags
+          collapse-tags-tooltip
+          placeholder="选择关联客户（可不选）"
+          style="width: 100%"
+        >
+          <el-option v-for="c in customers" :key="c.id" :label="c.name" :value="c.id">
+            <span class="cust-opt-name">{{ c.name }}</span>
+            <span v-if="c.enName" class="cust-opt-en">{{ c.enName }}</span>
+          </el-option>
+        </el-select>
+      </el-form-item>
+    </div>
 
     <!-- 第二行：项目集 + 状态 -->
     <div class="form-row">
@@ -152,8 +172,9 @@ async function loadCustomers() {
   } catch { /* 不阻碍表单可用性，静默失败 */ }
 }
 
-/** 编辑/复制时预填已关联客户 */
-async function prefillCustomers(projectId) {
+/** 编辑/复制时预填已关联客户：详情已带 customerIds，直接用；展平到旧接口时再回退拉取 */
+async function prefillCustomers(projectId, knownIds) {
+  if (Array.isArray(knownIds)) { form.customerIds = [...knownIds]; return; }
   if (!projectId) { form.customerIds = []; return; }
   try {
     const res = await listProjectCustomers(projectId, { silent: true });
@@ -197,9 +218,9 @@ watch(() => props.show, (v) => {
       form.status = ["预开始", "待开始", "进行中", "预结束", "已完成", "已取消"].includes(d.status) ? d.status : "待开始";
       form.projectSetId = d.projectSetId || "";
       form.members = Array.isArray(d.members) ? [...d.members] : [];
-      // 编辑：拉取已关联客户
+      // 编辑：优先用详情回传的 customerIds（后端 getProject 已带上）
       form.customerIds = [];
-      prefillCustomers(d.id);
+      prefillCustomers(d.id, d.customerIds);
     } else if (isCopy.value && props.data) {
       // 复制：所有字段预填源项目，名称追加「副本」，状态回到待开始
       const d = props.data;
@@ -216,7 +237,7 @@ watch(() => props.show, (v) => {
       form.members = Array.isArray(d.members) ? [...d.members] : [];
       // 复制：拷贝源项目的客户关联
       form.customerIds = [];
-      prefillCustomers(d.id);
+      prefillCustomers(d.id, d.customerIds);
       copyOptions.tasks = true;
       copyOptions.requirements = true;
       copyOptions.plans = true;

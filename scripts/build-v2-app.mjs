@@ -66,9 +66,14 @@ step("复制 lib/tools/mcp-server/backend/icons/docs/skills", () => {
   rm(path.join(OUT, "lib", "node_modules"));
 });
 
-// 5) 图标与封面（icon 在包根 assets/；封面是卡片 face，相对 ui/ 解析，放 ui/assets/）
+// 5) 图标与封面
+// manifest 里的 icon / pageIcon / face.image 均相对包根解析，三个文件都要在 assets/ 下。
+// 缺 pageIcon 会让宿主取不到侧边栏图标，导航入口渲染失败（实际踩过：装完入口消失）。
+// ui/assets/ 另行保留一份，供页面内直接引用。
 step("复制 assets", () => {
-  cp(path.join(ROOT, "v2", "assets", "icon.png"), path.join(OUT, "assets", "icon.png"));
+  for (const f of ["icon.png", "nav.svg", "cover.png"]) {
+    cp(path.join(ROOT, "v2", "assets", f), path.join(OUT, "assets", f));
+  }
 });
 
 // 6) 服务端 SDK

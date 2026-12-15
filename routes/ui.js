@@ -23,6 +23,7 @@ import { registerRequirementsRoutes } from "./modules/requirements.js";
 import { registerMessagesRoutes } from "./modules/messages.js";
 import { registerSearchRoutes } from "./modules/search.js";
 import { registerSettingsRoutes } from "./modules/settings.js";
+import { registerCustomersRoutes } from "./modules/customers.js";
 
 const __dirname_ui = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.join(__dirname_ui, "..");

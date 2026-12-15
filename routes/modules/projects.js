@@ -22,7 +22,10 @@ export function registerProjectsRoutes(app, data) {
     try {
       const project = data.getProject(c.req.param("id"));
       if (!project) return c.json({ ok: false, error: "项目不存在" }, 404);
-      return c.json({ ok: true, data: project });
+      // 关联客户随详情一并返回：表单编辑时需要回显已选客户，
+      // 只给 customerIds 供多选绑定，customers 给展示用
+      const customers = data.listProjectCustomers(project.id);
+      return c.json({ ok: true, data: { ...project, customers, customerIds: customers.map((x) => x.id) } });
     } catch (e) {
       // 短前缀多候选等解析错误：400 带候选提示
       return c.json({ ok: false, error: e.message }, 400);

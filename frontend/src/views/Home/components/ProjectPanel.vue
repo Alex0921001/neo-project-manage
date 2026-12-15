@@ -315,7 +315,17 @@ async function saveDesc({ id, description }) {
 }
 async function saveProject(d) {
   if (!d.name.trim()) return toast("请输入项目名称", "error");
-  const body = { name: d.name, description: d.description, planStart: d.planStart, planEnd: d.planEnd, status: d.status, projectSetId: d.projectSetId, members: d.members };
+  // 逐字段白名单：新增字段时必须同步加这里，否则会静默丢失（customerIds 就漏过一次）
+  const body = {
+    name: d.name,
+    description: d.description,
+    planStart: d.planStart,
+    planEnd: d.planEnd,
+    status: d.status,
+    projectSetId: d.projectSetId,
+    members: d.members,
+    customerIds: d.customerIds,
+  };
   // 复制：以源项目为模板创建新项目，d.copy 为内容勾选
   if (form.mode === "copy" && form.data?.id) {
     const res = await copyProjectApi(form.data.id, { ...body, copy: d.copy }, { silent: true });
