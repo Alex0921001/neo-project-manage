@@ -4,7 +4,21 @@
  * 覆盖客户 CRUD、文件登记、备注 CRUD、关联项目查询。
  * 项目侧的客户关联挂在 /api/projects/:projectId/customers。
  */
-export function registerCustomersRoutes(app, data) {
+export function registerCustomersRoutes(app, data, ctx = {}) {
+  /** 用宿主资源探文件真实大小（v2 盘外读需授权）；探不到返回 null，不抛错 */
+  async function probeSize(filePath) {
+    const p = String(filePath || "").trim();
+    if (!p) return null;
+    const hf = ctx?.hostFs;
+    if (!hf || typeof hf.stat !== "function") return null;
+    try {
+      const st = await hf.stat(p);
+      const n = st && (st.size ?? st.bytes ?? st.length);
+      return typeof n === "number" && Number.isFinite(n) ? n : null;
+    } catch {
+      return null;
+    }
+  }
   // ===== 客户 CRUD =====
 
   // 列表：全量返回（不分页），keyword 可选
@@ -72,7 +86,9 @@ export function registerCustomersRoutes(app, data) {
   app.post("/api/customers/:customerId/files", async (c) => {
     try {
       const body = await c.req.json();
-      return c.json({ ok: true, data: data.addCustomerFile(c.req.param("customerId"), body) });
+      const size = await probeSize(body?.path);
+      const input = size != null ? { ...body, size } : body;
+      return c.json({ ok: true, data: data.addCustomerFile(c.req.param("customerId"), input) });
     } catch (e) {
       return c.json({ ok: false, error: e.message }, 400);
     }
@@ -82,7 +98,14 @@ export function registerCustomersRoutes(app, data) {
   app.post("/api/customers/:customerId/files/batch", async (c) => {
     try {
       const body = await c.req.json();
-      return c.json({ ok: true, data: data.addCustomerFiles(c.req.param("customerId"), body?.items) });
+      const items = body?.items;
+      const enriched = Array.isArray(items)
+        ? await Promise.all(items.map(async (it) => {
+            const size = await probeSize(it?.path);
+            return size != null ? { ...it, size } : it;
+          }))
+        : items;
+      return c.json({ ok: true, data: data.addCustomerFiles(c.req.param("customerId"), enriched) });
     } catch (e) {
       return c.json({ ok: false, error: e.message }, 400);
     }

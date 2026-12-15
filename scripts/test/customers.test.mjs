@@ -53,6 +53,18 @@ test("客户文件：登记 / 列表 / 删除", () => {
   assert.equal(data.getCustomer(c.id).fileCount, 0);
 });
 
+test("客户文件：ext 不依赖读盘 + size 可由路由层传入", () => {
+  const { data } = freshData();
+  const c = data.createCustomer({ name: "拼多多" });
+  const f = data.addCustomerFile(c.id, { path: "Z:/not-exist/方案文档.DOCX", size: 2048 });
+  assert.equal(f.ext, "docx", "读盘失败时 ext 也从路径名推导");
+  assert.equal(f.size, 2048, "size 由路由层 hostFs 提供时优先采用");
+  const f2 = data.addCustomerFile(c.id, { path: "Z:/not-exist/readme" });
+  assert.equal(f2.ext, null, "无扩展名为 null");
+  assert.equal(data.listCustomerFiles(c.id, { ext: "docx" }).length, 1);
+  assert.equal(data.listCustomerFiles(c.id, { ext: "DOCX" }).length, 1, "大小写不敏感");
+});
+
 test("客户文件：批量登记上限与事务", () => {
   const { data } = freshData();
   const c = data.createCustomer({ name: "美团" });
