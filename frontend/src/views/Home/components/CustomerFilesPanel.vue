@@ -7,9 +7,10 @@
         {{ picking ? "正在选择…" : "登记文件" }}
       </button>
       <div class="cf-filters">
-        <el-select v-model="extFilter" size="small" class="cf-ext" clearable placeholder="全部类型">
-          <el-option v-for="e in extOptions" :key="e.value" :label="e.label" :value="e.value" />
-        </el-select>
+        <select v-model="extFilter" class="cf-ext cf-native" title="按文件类型筛选">
+          <option value="">全部类型</option>
+          <option v-for="e in extOptions" :key="e.value" :value="e.value">{{ e.label }}</option>
+        </select>
         <div class="cf-search">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
           <input v-model="nameFilter" placeholder="文件名筛选..." />
@@ -142,7 +143,10 @@ async function pickFiles() {
   }
   // 注意：宿主 /api/pick-file 直接返回 { ok, paths }（拦截器已解包外层），不是 { ok, data: { paths } }
   const paths = (res.paths || res.data?.paths || []).map((p) => String(p || "").trim()).filter(Boolean);
-  if (!paths.length) return;
+  if (!paths.length) {
+    toast("未选到文件路径", "warn");
+    return;
+  }
   const addRes = await addCustomerFiles(props.customer.id, paths.map((p) => ({ path: p })), { silent: true });
   if (addRes?.ok) {
     toast(`已登记 ${paths.length} 个文件`);
@@ -220,7 +224,19 @@ function formatSize(size) {
 .cf-btn.primary:disabled { opacity: 0.6; cursor: not-allowed; }
 .cf-filters { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .cf-ext { width: 120px; }
-.cf-ext :deep(.el-select__wrapper) { min-height: 30px; border-radius: var(--radius-md); font-size: 12px; }
+/* 原生 select：不依赖 Element Plus popper，弹窗在 FloatPanel/top-layer 里也不会被遮住 */
+.cf-native {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+.cf-native:focus { border-color: var(--text); }
 .cf-search {
   position: relative;
   width: 180px;

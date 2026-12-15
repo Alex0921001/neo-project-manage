@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { exec, execFile, execSync } from "node:child_process";
+import { exec, execFile, execSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { createDataAccess } from "../lib/data.js";
 import { registerProjectSetsRoutes } from "./modules/project-sets.js";
 import { existsSafe } from "../lib/safe-fs.js";
@@ -217,6 +218,98 @@ export default function registerPluginUiRoutes(app, ctx) {
   // ===== Debug（仅保留 pick-file / open-file 桌面能力）=====
 
   // ===== Windows 文件选取 / 打开 =====
+  // 异步两步走：start 立即返回 id，result 轮询结果。
+  // 原因：AppHost 路由经 RPC 转发默认 30s 超时（宿主 Xt=3e4），同步 execSync 等用户在系统弹窗里选文件容易超时被中断，
+  // 表现为点了「登记文件」没反应 / 没登记上。改成短请求后，选多久都不受 RPC 超时影响。
+  const PICK_TTL_MS = 5 * 60 * 1000;
+  const PICK_CANCELED = "__HANA_CANCELED__";
+  const PICK_ERROR_PREFIX = "__HANA_ERROR__:";
+  const pickDir = path.join(ctx.dataDir || path.join(PLUGIN_ROOT, ".pick-tmp"), ".pick");
+  const pickPathOf = (id) => path.join(pickDir, `pick-${id}.txt`);
+  const isPickId = (id) => /^[a-f0-9]{16,40}$/.test(String(id || ""));
+
+  function cleanupStalePickFiles() {
+    try {
+      for (const f of fs.readdirSync(pickDir)) {
+        const fp = path.join(pickDir, f);
+        try {
+          if (Date.now() - fs.statSync(fp).mtimeMs > PICK_TTL_MS) fs.rmSync(fp, { force: true });
+        } catch { /* 单个清理失败不影响主流程 */ }
+      }
+    } catch { /* 目录不存在等忽略 */ }
+  }
+
+  app.get("/api/pick-file/start", (c) => {
+    try {
+      fs.mkdirSync(pickDir, { recursive: true });
+      cleanupStalePickFiles();
+      const id = randomUUID().replace(/-/g, "");
+      const outFile = pickPathOf(id);
+      const outLiteral = outFile.replace(/'/g, "''");
+      // 用一个屏幕外置顶的不可见 Form 作为 owner：确保文件弹窗在前台，不被 Hana 窗口盖住
+      const script = [
+        `$out = '${outLiteral}'`,
+        `$enc = New-Object System.Text.UTF8Encoding($false)`,
+        `$content = '${PICK_CANCELED}'`,
+        `try {`,
+        `  Add-Type -AssemblyName System.Windows.Forms`,
+        `  Add-Type -AssemblyName System.Drawing`,
+        `  $owner = New-Object System.Windows.Forms.Form`,
+        `  $owner.TopMost = $true`,
+        `  $owner.ShowInTaskbar = $false`,
+        `  $owner.FormBorderStyle = 'None'`,
+        `  $owner.StartPosition = 'Manual'`,
+        `  $owner.Location = New-Object System.Drawing.Point(-3000, -3000)`,
+        `  $owner.Size = New-Object System.Drawing.Size(1, 1)`,
+        `  $owner.Show()`,
+        `  $f = New-Object System.Windows.Forms.OpenFileDialog`,
+        `  $f.Multiselect = $true`,
+        `  $f.Filter = '所有文件 (*.*)|*.*'`,
+        `  $r = $f.ShowDialog($owner)`,
+        `  $owner.Close()`,
+        `  if ($r -eq [System.Windows.Forms.DialogResult]::OK -and $f.FileNames -and $f.FileNames.Length -gt 0) {`,
+        `    $content = (@($f.FileNames) -join [Environment]::NewLine)`,
+        `  }`,
+        `} catch {`,
+        `  $content = '${PICK_ERROR_PREFIX}' + $_.Exception.Message`,
+        `}`,
+        `[System.IO.File]::WriteAllText($out, $content, $enc)`,
+      ].join("\n");
+      const encoded = Buffer.from(script, "utf16le").toString("base64");
+      const child = spawn(
+        "powershell.exe",
+        ["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
+        { detached: true, stdio: "ignore", windowsHide: false }
+      );
+      child.on("error", () => { /* 写盘失败由 result 环节/超时体现 */ });
+      child.unref();
+      return c.json({ ok: true, id });
+    } catch (e) {
+      return c.json({ ok: false, error: "打开文件选择窗口失败: " + e.message }, 400);
+    }
+  });
+
+  app.get("/api/pick-file/result", (c) => {
+    try {
+      const id = c.req.query("id") || "";
+      if (!isPickId(id)) return c.json({ ok: false, error: "参数不合法" }, 400);
+      const fp = pickPathOf(id);
+      if (!fs.existsSync(fp)) return c.json({ ok: true, pending: true });
+      const raw = fs.readFileSync(fp, "utf-8");
+      try { fs.rmSync(fp, { force: true }); } catch { /* 读取后删除失败不影响结果 */ }
+      if (raw === PICK_CANCELED) return c.json({ ok: false, error: "未选择文件" });
+      if (raw.startsWith(PICK_ERROR_PREFIX)) {
+        return c.json({ ok: false, error: "选择文件失败: " + raw.slice(PICK_ERROR_PREFIX.length) });
+      }
+      const paths = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      if (paths.length === 0) return c.json({ ok: false, error: "未选择文件" });
+      return c.json({ ok: true, paths });
+    } catch (e) {
+      return c.json({ ok: false, error: e.message }, 400);
+    }
+  });
+
+  // 旧同步入口：保留兼容旧版前端（新前端走 start + result）
   app.get("/api/pick-file", (c) => {
     try {
       const result = execSync(

@@ -214,11 +214,18 @@ try {
   check("文件表头五列", JSON.stringify(fm?.cols) === JSON.stringify(["文件名", "文件类型", "文件大小", "文件存放位置", "操作"]), fm?.cols?.join("/"));
   check("文件工具栏（类型下拉 + 名称筛选）", fm?.extSelect === true && fm?.nameInput === true);
 
-  // 登记文件：stub 宿主 /api/pick-file（跳开系统弹窗），验证登记后表格出现登记路径
+  // 登记文件：stub 宿主 pick-file 两步接口（跳开系统弹窗），验证登记后表格出现登记路径
   ev(`(() => {
     window.__origFetch = window.fetch;
     window.fetch = async (url, opts) => {
-      if (String(url).includes('pick-file')) {
+      const u = String(url);
+      if (u.includes('pick-file/start')) {
+        return new Response(JSON.stringify({ ok: true, id: 'smoke00000000' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (u.includes('pick-file/result')) {
+        return new Response(JSON.stringify({ ok: true, paths: ['C:/tmp/冒烟登记文件.pdf'] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (u.includes('pick-file')) {
         return new Response(JSON.stringify({ ok: true, paths: ['C:/tmp/冒烟登记文件.pdf'] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
       return window.__origFetch(url, opts);
@@ -226,7 +233,7 @@ try {
     return true;
   })()`);
   ev(`document.querySelector('.cf-btn.primary')?.click()`);
-  wait(1800);
+  wait(2600);
   const fr = json(ev(`JSON.stringify((() => {
     const tr = [...document.querySelectorAll('.cf-table tbody tr')].find(r => r.textContent.includes('冒烟登记文件'));
     return { found: !!tr, path: tr ? (tr.querySelector('.c-path')?.textContent.trim() || '') : '' };
@@ -381,6 +388,31 @@ try {
   check("已关联项目默认被勾选", JSON.stringify(cm?.checked) === JSON.stringify(["冒烟项目甲"]), JSON.stringify(cm?.checked));
   check("管理弹窗有搜索框与两个筛选下拉", cm?.search === true && cm?.selects === 2, JSON.stringify({ search: cm?.search, selects: cm?.selects }));
   check("已选计数正确", cm?.countText === "已选 1 / 共 2 个项目", cm?.countText);
+
+  // 两个筛选下拉是原生 select（不依赖 EP popper，弹窗内不被遮）：按状态筛选可生效
+  const selInfo = json(ev(`JSON.stringify((() => {
+    const sels = [...document.querySelectorAll('.cm-select')];
+    return { tags: sels.map(s => s.tagName), opts: sels.map(s => s.options.length) };
+  })())`));
+  check("筛选下拉为原生 select", Array.isArray(selInfo?.tags) && selInfo.tags.every(t => t === "SELECT") && selInfo.tags.length === 2, JSON.stringify(selInfo));
+  ev(`(() => {
+    const el = document.querySelectorAll('.cm-select')[1];
+    if (!el) return false;
+    el.value = '进行中';
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  wait(500);
+  const byStatus = json(ev(`JSON.stringify([...document.querySelectorAll('.cm-table tbody tr')].map(r => r.querySelector('.c-name')?.textContent.trim()))`));
+  check("状态筛选生效（进行中 → 冒烟项目甲）", JSON.stringify(byStatus) === JSON.stringify(["冒烟项目甲"]), JSON.stringify(byStatus));
+  ev(`(() => {
+    const el = document.querySelectorAll('.cm-select')[1];
+    if (!el) return false;
+    el.value = '';
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  wait(400);
 
   // 按名称搜索过滤
   ev(`(() => {

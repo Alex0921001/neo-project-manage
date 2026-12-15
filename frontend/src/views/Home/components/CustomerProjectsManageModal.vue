@@ -17,13 +17,16 @@
           <input v-model="keyword" placeholder="按项目名称搜索..." />
           <button v-if="keyword" class="cm-clear" title="清空" @click="keyword = ''">×</button>
         </div>
-        <el-select v-model="setFilter" size="small" class="cm-select" clearable placeholder="全部项目集">
-          <el-option v-for="s in sets" :key="s.id" :label="s.name" :value="s.id" />
-          <el-option label="未归类" :value="NONE" />
-        </el-select>
-        <el-select v-model="statusFilter" size="small" class="cm-select" clearable placeholder="全部状态">
-          <el-option v-for="s in STATUS_OPTIONS" :key="s" :label="s" :value="s" />
-        </el-select>
+        <!-- 原生 select：不依赖 Element Plus popper，避免 top-layer 弹窗内下拉被遮住 -->
+        <select v-model="setFilter" class="cm-select cm-native" title="按项目集筛选">
+          <option value="">全部项目集</option>
+          <option v-for="s in sets" :key="s.id" :value="s.id">{{ s.name }}</option>
+          <option :value="NONE">未归类</option>
+        </select>
+        <select v-model="statusFilter" class="cm-select cm-native" title="按项目状态筛选">
+          <option value="">全部状态</option>
+          <option v-for="s in STATUS_OPTIONS" :key="s" :value="s">{{ s }}</option>
+        </select>
         <span class="cm-count">已选 {{ selectedIds.length }} / 共 {{ projects.length }} 个项目</span>
       </div>
 
@@ -315,7 +318,19 @@ function statusKey(p) {
   line-height: 1;
 }
 .cm-select { width: 130px; }
-.cm-select :deep(.el-select__wrapper) { min-height: 30px; border-radius: var(--radius-md); font-size: 12px; }
+/* 原生 select：不依赖 Element Plus popper，在 FloatPanel/top-layer 弹窗里也不会被遮住 */
+.cm-native {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+.cm-native:focus { border-color: var(--text); }
 .cm-count {
   margin-left: auto;
   font-size: 11.5px;
