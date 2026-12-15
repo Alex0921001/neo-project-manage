@@ -41,7 +41,7 @@
 10. list_messages { } / get_message_config { } → 消息中心 / 提醒配置
 ```
 
-## 工具清单（125 个）
+## 工具清单（141 个）
 
 ### 创建
 
@@ -293,4 +293,6 @@ list_audit_logs { "projectId": "xxx", "dateFrom": "2026-08-01", "dateTo": "2026-
 - **新增路由**：`routes/modules/` 下新建文件，导出 `registerXxxRoutes(app, data)`，到 `routes/ui.js` import 注册；静态路径先于 `:id` 动态路由
 - **新增数据访问**：`lib/data.js` 的 `createDataAccess(dataDir)` 内写函数并加入 return 导出；错误用 `throw new Error`，写入用事务，ID 用 `shortId()`
 - **新增前端接口**：`src/api/modules/` 下新建路由对齐模块（`import http from "../index.js"`），返回业务 JSON `{ ok, data?, error? }`；页面统一走模块函数，禁止直连旧 `api()`（仅保留 resolveAssetUrl/reportHeight/getVersion）；Hana 宿主 iframe 凭据链路由 `src/api/index.js` 的自定义 adapter 承接
-- **测试**：`node --test scripts/test/*.test.mjs`（124 项：数据层/工具层/方案导入/任务方案关联/消息/全文检索/配置/五模块批量操作/评论自动补锚/验证证据回填/评论删除旧表同步）；拦截规则回归：`node scripts/smoke-intercept-check.mjs`；本机 Node 跑测试需 `NVM_SKIP_VENDOR=1`（vendor 原生模块为 Hana 宿主 ABI 编译）
+- **测试**：`npm test` 一条命令跑三层：`node --test scripts/test/*.test.mjs`（162 项：数据层/工具层/客户管理/方案导入/任务方案关联/消息/全文检索/配置/批量操作/评论自动补锚/验证证据回填）+ 工具文档一致性 + Vue API 导入审计。本机 Node 跑测试需 `NVM_SKIP_VENDOR=1`（vendor 原生模块为 Hana 宿主 ABI 编译）
+- **UI 冒烟**：`npm run smoke`（真实构建产物 + 真实数据层 + 无头浏览器，覆盖客户管理全链路 22 项断言）。与单测的分工：单测验函数行为，冒烟验「页面能不能用」——构建白屏、组件引用错、接口路径错这类问题单测发现不了。需先 `npm run build:v2` 产出 `dist/`；依赖 `agent-browser`，未安装时自动跳过。另：`npm run smoke:serve` 只起冒烟后端（临时库 + 真实路由），便于手动调页面
+- **拦截规则回归**：`node scripts/smoke-intercept-check.mjs`
