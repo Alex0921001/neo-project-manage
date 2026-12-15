@@ -62,9 +62,9 @@ ID 不能猜，按这条链路走：
 
 | 工具 | 必填 |
 |---|---|
-| `create_project` | `name` |
+| `create_project` | `name`（项目名最多 20 个字符） |
 | `get_project` | `id` |
-| `update_project` | `id`（归档、收藏、状态、成员、时间都在这里） |
+| `update_project` | `id`（归档、收藏、状态、成员、时间、改名字都在这里；改名同样最多 20 个字符） |
 | `delete_project` | `id`（含已完成任务时拒绝） |
 | `create_note` | `projectId`+`content` |
 | `update_note` | `projectId`+`noteId`+`content` |

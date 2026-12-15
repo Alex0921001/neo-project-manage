@@ -6,7 +6,7 @@ export const parameters = {
   type: "object",
   required: ["name"],
   properties: {
-    name: { type: "string", description: "项目名称" },
+    name: { type: "string", description: "项目名称（必填，最多 20 个字符）" },
     description: { type: "string", description: "描述" },
     members: { type: "array", items: { type: "string" }, description: "成员列表" },
     planStart: { type: "string", description: "计划开始日期（YYYY-MM-DD）" },
