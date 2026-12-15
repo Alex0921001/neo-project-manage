@@ -140,7 +140,8 @@ async function pickFiles() {
     toast(res?.error || "选择文件失败", "error");
     return;
   }
-  const paths = res.data?.paths || [];
+  // 注意：宿主 /api/pick-file 直接返回 { ok, paths }（拦截器已解包外层），不是 { ok, data: { paths } }
+  const paths = (res.paths || res.data?.paths || []).map((p) => String(p || "").trim()).filter(Boolean);
   if (!paths.length) return;
   const addRes = await addCustomerFiles(props.customer.id, paths.map((p) => ({ path: p })), { silent: true });
   if (addRes?.ok) {

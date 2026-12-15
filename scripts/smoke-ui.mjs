@@ -177,6 +177,22 @@ try {
   check("统计芯片 3 个", tbl?.chips === 3, tbl?.chipText);
   shot("list");
 
+  // ===== 造数据：项目集 + 两个项目（甲已关联本客户，乙未关联） =====
+  let custList = await fetchJson(`${API}/customers`);
+  let custId = custList?.data?.[0]?.id;
+  // 刚创建完可能碰到写入与读取的短窗口：没拿到就重试几次
+  for (let i = 0; !custId && i < 5; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    custList = await fetchJson(`${API}/customers`);
+    custId = custList?.data?.[0]?.id;
+  }
+  const setR = await fetchJson(`${API}/project-sets`, "POST", { name: "冒烟集" });
+  const setId = setR?.data?.id;
+  const pA = await fetchJson(`${API}/projects`, "POST", { name: "冒烟项目甲", description: "<p>描述甲</p>", planStart: "2026-01-01", planEnd: "2026-03-01", status: "进行中", projectSetId: setId });
+  const pB = await fetchJson(`${API}/projects`, "POST", { name: "冒烟项目乙", description: "", planStart: "2026-02-01", planEnd: "2026-04-01", status: "待开始" });
+  if (custId && pA?.data?.id) await fetchJson(`${API}/projects/${pA.data.id}/customers`, "PUT", { customerIds: [custId] });
+  check("造数据：项目集与两个项目", !!(custId && setId && pA?.data?.id && pB?.data?.id), `cust=${custId} raw=${JSON.stringify(custList).slice(0, 140)} set=${setId} A=${pA?.data?.id} B=${pB?.data?.id}`);
+
   // ===== 查找过滤 =====
   await fillPh("查找客户名称", "绝不存在的客户");
   wait(700);
@@ -197,6 +213,26 @@ try {
   check("文件弹窗打开", fm?.body === true);
   check("文件表头五列", JSON.stringify(fm?.cols) === JSON.stringify(["文件名", "文件类型", "文件大小", "文件存放位置", "操作"]), fm?.cols?.join("/"));
   check("文件工具栏（类型下拉 + 名称筛选）", fm?.extSelect === true && fm?.nameInput === true);
+
+  // 登记文件：stub 宿主 /api/pick-file（跳开系统弹窗），验证登记后表格出现登记路径
+  ev(`(() => {
+    window.__origFetch = window.fetch;
+    window.fetch = async (url, opts) => {
+      if (String(url).includes('pick-file')) {
+        return new Response(JSON.stringify({ ok: true, paths: ['C:/tmp/冒烟登记文件.pdf'] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return window.__origFetch(url, opts);
+    };
+    return true;
+  })()`);
+  ev(`document.querySelector('.cf-btn.primary')?.click()`);
+  wait(1800);
+  const fr = json(ev(`JSON.stringify((() => {
+    const tr = [...document.querySelectorAll('.cf-table tbody tr')].find(r => r.textContent.includes('冒烟登记文件'));
+    return { found: !!tr, path: tr ? (tr.querySelector('.c-path')?.textContent.trim() || '') : '' };
+  })())`));
+  check("登记文件：表格出现登记路径", fr?.found === true && fr?.path === "C:/tmp/冒烟登记文件.pdf", JSON.stringify(fr));
+  ev(`(() => { if (window.__origFetch) window.fetch = window.__origFetch; return true; })()`);
   shot("files");
   esc();
 
@@ -315,6 +351,71 @@ try {
   ev(`document.querySelectorAll('.stat-chip')[2].click()`);
   wait(1500);
   check("项目弹窗打开", ev(`!!document.querySelector('.cp-body')`) === "true");
+  const tl = json(ev(`JSON.stringify({
+    cards: document.querySelectorAll('.cp-card').length,
+    setName: document.querySelector('.cp-card .cp-set')?.textContent.trim() || '',
+    manageBtn: document.querySelector('.cp-manage-btn')?.textContent.trim() || '',
+  })`));
+  check("时间轴只列已关联项目（1 个）", tl?.cards === 1, JSON.stringify(tl));
+  check("卡片右上角显示项目集名称", tl?.setName === "冒烟集", tl?.setName);
+  check("时间轴页有管理项目按钮", tl?.manageBtn === "管理项目", tl?.manageBtn);
+
+  clickExact("管理项目");
+  wait(1500);
+  const cm = json(ev(`JSON.stringify((() => {
+    const rows = [...document.querySelectorAll('.cm-table tbody tr')];
+    return {
+      body: !!document.querySelector('.cm-body'),
+      titles: [...document.querySelectorAll('.float-panel-title')].map(t => t.textContent.trim()),
+      cols: [...document.querySelectorAll('.cm-table thead th')].map(t => t.textContent.trim()),
+      rows: rows.length,
+      checked: rows.filter(r => r.classList.contains('checked')).map(r => r.querySelector('.c-name')?.textContent.trim()),
+      search: !!document.querySelector('.cm-search input'),
+      selects: document.querySelectorAll('.cm-select').length,
+      countText: document.querySelector('.cm-count')?.textContent.trim() || '',
+    };
+  })())`));
+  check("管理项目弹窗打开", cm?.body === true && (cm?.titles || []).some(t => t.includes("管理项目")), JSON.stringify(cm?.titles));
+  check("管理列表六列（复选框+名称+起止+状态+项目集+描述）", JSON.stringify(cm?.cols) === JSON.stringify(["", "项目名称", "开始时间 ~ 结束时间", "项目状态", "项目集", "项目描述"]), (cm?.cols || []).join("/"));
+  check("管理列表列出全部项目（2 个）", cm?.rows === 2, cm?.rows);
+  check("已关联项目默认被勾选", JSON.stringify(cm?.checked) === JSON.stringify(["冒烟项目甲"]), JSON.stringify(cm?.checked));
+  check("管理弹窗有搜索框与两个筛选下拉", cm?.search === true && cm?.selects === 2, JSON.stringify({ search: cm?.search, selects: cm?.selects }));
+  check("已选计数正确", cm?.countText === "已选 1 / 共 2 个项目", cm?.countText);
+
+  // 按名称搜索过滤
+  ev(`(() => {
+    const el = document.querySelector('.cm-search input');
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(el, '乙');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  wait(500);
+  check("按项目名称搜索生效", ev(`document.querySelectorAll('.cm-table tbody tr').length`) === "1");
+  ev(`(() => {
+    const el = document.querySelector('.cm-search input');
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(el, '');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  wait(500);
+
+  // 勾上「冒烟项目乙」后保存
+  ev(`(() => {
+    const tr = [...document.querySelectorAll('.cm-table tbody tr')].find(r => r.textContent.includes('冒烟项目乙'));
+    tr?.querySelector('input[type=checkbox]')?.click();
+    return true;
+  })()`);
+  wait(400);
+  const cm2 = json(ev(`JSON.stringify([...document.querySelectorAll('.cm-table tbody tr.checked')].map(r => r.querySelector('.c-name')?.textContent.trim()))`));
+  check("勾选后两个项目都被选中", Array.isArray(cm2) && cm2.includes("冒烟项目甲") && cm2.includes("冒烟项目乙"), JSON.stringify(cm2));
+  clickExact("保存");
+  wait(2200);
+  const tl2 = json(ev(`JSON.stringify({
+    manageClosed: !document.querySelector('.cm-body'),
+    cards: document.querySelectorAll('.cp-card').length,
+    names: [...document.querySelectorAll('.cp-card .cp-name')].map(e => e.textContent.trim()),
+  })`));
+  check("保存后弹窗关闭、时间轴新增关联项目", tl2?.manageClosed === true && tl2?.cards === 2, JSON.stringify(tl2));
   shot("projects");
   esc();
 
@@ -354,15 +455,18 @@ try {
   process.exit(failed.length ? 1 : 0);
 }
 
-/** 简易 JSON 请求（用于清库） */
-async function fetchJson(url, method = "GET") {
+/** 简易 JSON 请求（用于清库/造数据） */
+async function fetchJson(url, method = "GET", body = null) {
   return new Promise((resolve) => {
-    const req = http.request(url, { method }, (res) => {
+    const payload = body === null ? null : JSON.stringify(body);
+    const headers = payload ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) } : {};
+    const req = http.request(url, { method, headers }, (res) => {
       let raw = "";
       res.on("data", (c) => { raw += c; });
       res.on("end", () => { try { resolve(JSON.parse(raw)); } catch { resolve(null); } });
     });
     req.on("error", () => resolve(null));
+    if (payload) req.write(payload);
     req.end();
   });
 }

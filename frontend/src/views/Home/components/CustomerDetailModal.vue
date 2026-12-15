@@ -61,6 +61,7 @@
           v-else
           :customer="display"
           @open-project="onOpenProject"
+          @count-change="onProjectCountChange"
         />
       </div>
     </div>
@@ -116,6 +117,10 @@ function onFileCountChange(count) {
 function onNoteCountChange(payload) {
   if (!payload || payload.customerId !== display.value.id) return;
   detail.value = { ...display.value, noteCount: payload.count };
+}
+function onProjectCountChange(payload) {
+  if (!payload || payload.customerId !== display.value.id) return;
+  detail.value = { ...display.value, projectCount: payload.count };
 }
 
 function onOpenProject(id) {
