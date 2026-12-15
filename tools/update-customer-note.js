@@ -1,14 +1,14 @@
 import { createDataAccess } from "../lib/data.js";
 
 export const name = "update_customer_note";
-export const description = "编辑客户备注内容（全量替换，保留换行与空格原文）";
+export const description = "编辑客户备注内容（全量替换；富文本 HTML 或纯文本均可）";
 export const parameters = {
   type: "object",
   required: ["customerId", "noteId", "content"],
   properties: {
     customerId: { type: "string", description: "客户 ID" },
     noteId: { type: "string", description: "备注 ID" },
-    content: { type: "string", description: "新的备注内容（不可全空白）" },
+    content: { type: "string", description: "新的备注内容（富文本 HTML 或纯文本；不可全空白）" },
   },
 };
 

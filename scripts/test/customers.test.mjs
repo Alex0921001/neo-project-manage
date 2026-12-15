@@ -88,6 +88,24 @@ test("客户备注：保留换行与空格", () => {
   assert.equal(data.listCustomerNotes(c.id).length, 0);
 });
 
+test("客户备注：富文本 HTML 与图片保留，脚本被清洗", () => {
+  const { data } = freshData();
+  const c = data.createCustomer({ name: "富文本客户" });
+  const html = '<p>正文</p><img src="data:image/png;base64,AAAA"><script>alert(1)</script>';
+  const n = data.createCustomerNote(c.id, { content: html });
+  assert.ok(n.content.includes("<p>正文</p>"), "段落保留");
+  assert.ok(n.content.includes("<img src=\"data:image/png;base64,AAAA\">"), "base64 图片保留");
+  assert.ok(!n.content.includes("<script"), "script 标签被清洗");
+
+  // 只要图片不要文字也算有内容
+  const imgOnly = data.createCustomerNote(c.id, { content: '<p></p><img src="data:image/png;base64,AAAA">' });
+  assert.ok(imgOnly.id, "纯图片备注可入库");
+
+  // 更新同样清洗
+  const upd = data.updateCustomerNote(c.id, n.id, { content: '<p>改</p><a href="javascript:alert(1)">x</a>' });
+  assert.ok(!upd.content.includes("javascript:"), "javascript: 链接被拦");
+});
+
 test("客户删除：被项目引用时拒绝，归档也算引用", () => {
   const { data } = freshData();
   const c = data.createCustomer({ name: "小米" });

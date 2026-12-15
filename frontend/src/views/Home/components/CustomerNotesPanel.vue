@@ -7,46 +7,75 @@
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
         <div class="cn-time">{{ fmtTime(n.createdAt) }}</div>
-        <div v-if="editingId === n.id" class="cn-edit">
-          <textarea v-model="editingText" class="cn-edit-area" rows="5" @keydown.esc="cancelEdit" />
+
+        <!-- 编辑态：富文本编辑器（支持插图） -->
+        <div
+          v-if="editingId === n.id"
+          class="cn-edit"
+          @keydown.ctrl.enter.prevent="saveEdit(n)"
+          @keydown.meta.enter.prevent="saveEdit(n)"
+        >
+          <RichEditor v-model="editingText" :project-id="editableProjectId" placeholder="编辑备注…" />
           <div class="cn-edit-ops">
             <button class="cn-mini" @click="cancelEdit">取消</button>
             <button class="cn-mini primary" @click="saveEdit(n)">保存</button>
           </div>
         </div>
-        <!-- pre-wrap：原样保留换行与连续空格 -->
-        <div v-else class="cn-content" :title="'双击编辑'" @dblclick="startEdit(n)">{{ n.content }}</div>
+
+        <!-- 展示态：富文本 HTML（服务端已清洗）；老纯文本由 formatDescription 转成安全 HTML -->
+        <div
+          v-else
+          class="cn-content rich-view"
+          title="双击编辑"
+          v-html="formatDescription(n.content)"
+          @click="onRichClick"
+          @dblclick="startEdit(n)"
+        ></div>
       </div>
 
       <div v-if="!loading && notes.length === 0" class="cn-empty">还没有备注，在下方写一条吧</div>
     </div>
 
-    <!-- 底部输入：兼容回车与空格 -->
-    <div class="cn-composer">
-      <textarea
+    <!-- 图片点击放大 -->
+    <teleport to="body">
+      <el-image-viewer v-if="viewerVisible" :url-list="[viewerSrc]" @close="viewerVisible = false" />
+    </teleport>
+
+    <!-- 底部输入：富文本（支持插图），无提交按钮，Ctrl+Enter 提交 -->
+    <div
+      class="cn-composer"
+      @keydown.ctrl.enter.prevent="submit"
+      @keydown.meta.enter.prevent="submit"
+    >
+      <RichEditor
         v-model="draft"
-        class="cn-input"
-        rows="3"
-        placeholder="写点什么…（回车换行，Ctrl+Enter 提交）"
-        @keydown.ctrl.enter.prevent="submit"
+        :project-id="editableProjectId"
+        placeholder="写点什么…（支持插图，Ctrl+Enter 提交）"
       />
-      <button class="cn-submit" :disabled="!draft.trim() || submitting" @click="submit">
-        {{ submitting ? "提交中…" : "添加" }}
-      </button>
+      <div class="cn-hint">Ctrl + Enter 提交</div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, watch } from "vue";
+import { ref, computed, watch } from "vue";
 import { listCustomerNotes, createCustomerNote, updateCustomerNote, deleteCustomerNote } from "../../../api/modules/customer.js";
 import { toast } from "../../../toast.js";
 import { confirmDialog } from "../../../utils/confirm.js";
+import { formatDescription, normalizeRichText } from "../../../utils/text.js";
+import { useRichImagePreview } from "../../../utils/richImagePreview.js";
+import { createRichEditor } from "../../../utils/asyncEditor.js";
+
+const RichEditor = createRichEditor();
+const { viewerVisible, viewerSrc, onRichClick } = useRichImagePreview();
 
 const props = defineProps({
   customer: { type: Object, default: null },
 });
 const emit = defineEmits(["count-change"]);
+
+// RichEditor 的插图按钮由 projectId 是否非空决定是否启用；客户场景传客户 id 解锁插图
+const editableProjectId = computed(() => props.customer?.id || "");
 
 const notes = ref([]);
 const loading = ref(false);
@@ -87,10 +116,11 @@ watch(
   { immediate: true }
 );
 
-/** 提交：原文保存，不做 trim 回写（只校验非空） */
+/** 提交：富文本内容，只校验有实质内容（纯图片也可提交） */
 async function submit() {
-  const content = draft.value;
-  if (!content.trim()) return;
+  if (submitting.value) return;
+  const content = normalizeRichText(draft.value);
+  if (!content) return;
   submitting.value = true;
   try {
     const res = await createCustomerNote(props.customer.id, { content }, { silent: true });
@@ -105,23 +135,30 @@ async function submit() {
   }
 }
 
+/** 进入编辑：老纯文本先转成安全 HTML，避免换行在编辑器里被吞 */
 function startEdit(n) {
   editingId.value = n.id;
-  editingText.value = n.content;
+  editingText.value = formatDescription(n.content);
 }
 function cancelEdit() {
   editingId.value = null;
   editingText.value = "";
 }
 async function saveEdit(n) {
-  const content = editingText.value;
-  if (!content.trim()) return toast("备注内容不能为空", "error");
-  const res = await updateCustomerNote(props.customer.id, n.id, { content }, { silent: true });
-  if (res?.ok) {
-    cancelEdit();
-    await load();
-  } else {
-    toast(res?.error || "保存失败", "error");
+  if (submitting.value) return;
+  const content = normalizeRichText(editingText.value);
+  if (!content) return toast("备注内容不能为空", "error");
+  submitting.value = true;
+  try {
+    const res = await updateCustomerNote(props.customer.id, n.id, { content }, { silent: true });
+    if (res?.ok) {
+      cancelEdit();
+      await load();
+    } else {
+      toast(res?.error || "保存失败", "error");
+    }
+  } finally {
+    submitting.value = false;
   }
 }
 
@@ -211,31 +248,18 @@ function fmtTime(iso) {
 .cn-note:hover .cn-del { opacity: 1; }
 .cn-del:hover { background: rgba(0, 0, 0, 0.06); color: var(--danger); }
 
-/* 核心：pre-wrap 保留换行与连续空格，不做折叠；不限制高度、不出现内部滚动条 */
+/* 富文本展示：不限制高度、不出现内部滚动条（长内容由便利贴撑开） */
 .cn-content {
   margin-top: 6px;
   font-size: 12.5px;
   line-height: 1.6;
   color: #2b2b2b;
-  white-space: pre-wrap;
-  word-break: break-word;
 }
+.cn-content :deep(img) { cursor: zoom-in; }
 
 .cn-edit { margin-top: 6px; display: flex; flex-direction: column; }
-.cn-edit-area {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 6px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.7);
-  font-size: 12.5px;
-  line-height: 1.6;
-  font-family: inherit;
-  resize: none;
-  outline: none;
-  white-space: pre-wrap;
-}
+.cn-edit :deep(.rich-content) { min-height: 150px; }
+.cn-edit :deep(.ProseMirror) { min-height: 120px; }
 .cn-edit-ops { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
 .cn-mini {
   padding: 3px 10px;
@@ -255,43 +279,19 @@ function fmtTime(iso) {
   color: var(--text-tertiary);
 }
 
-/* 底部输入 */
+/* 底部输入：富文本编辑器，撑满宽度；不再有「添加」按钮，Ctrl+Enter 提交 */
 .cn-composer {
   flex-shrink: 0;
-  display: flex;
-  gap: 8px;
-  align-items: flex-end;
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--border-light);
 }
-.cn-input {
-  flex: 1;
-  box-sizing: border-box;
-  padding: 8px 10px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  font-size: 12.5px;
-  line-height: 1.6;
-  font-family: inherit;
-  background: var(--bg-card);
-  color: var(--text);
-  resize: vertical;
-  outline: none;
-  white-space: pre-wrap;
+.cn-composer :deep(.rich-content) { min-height: 150px; }
+.cn-composer :deep(.ProseMirror) { min-height: 128px; }
+.cn-hint {
+  margin-top: 6px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--text-tertiary);
 }
-.cn-input:focus { border-color: var(--text); }
-.cn-submit {
-  height: 34px;
-  padding: 0 16px;
-  border: none;
-  border-radius: var(--radius-md);
-  background: var(--accent);
-  color: #fff;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.cn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

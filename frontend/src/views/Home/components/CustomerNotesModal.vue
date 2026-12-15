@@ -2,10 +2,10 @@
   <FloatPanel
     :model-value="modelValue"
     :title="`${customer?.name || ''} · 备注`"
-    :default-width="760"
-    :default-height="600"
-    :min-width="520"
-    :min-height="400"
+    :default-width="960"
+    :default-height="780"
+    :min-width="600"
+    :min-height="480"
     @update:model-value="$emit('update:modelValue', $event)"
   >
     <CustomerNotesPanel :customer="customer" @count-change="$emit('count-change', $event)" />

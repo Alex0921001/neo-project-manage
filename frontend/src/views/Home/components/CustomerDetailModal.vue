@@ -2,10 +2,10 @@
   <FloatPanel
     :model-value="modelValue"
     :title="`${display.name || '客户明细'}`"
-    :default-width="1040"
-    :default-height="780"
-    :min-width="720"
-    :min-height="520"
+    :default-width="1140"
+    :default-height="860"
+    :min-width="760"
+    :min-height="560"
     @update:model-value="$emit('update:modelValue', $event)"
   >
     <div class="cd-body">

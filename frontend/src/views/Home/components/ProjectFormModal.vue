@@ -76,25 +76,6 @@
       </el-form-item>
     </div>
 
-    <!-- 项目客户：多选下拉，可筛选可清空，非必填 -->
-    <el-form-item label="项目客户">
-      <el-select
-        v-model="form.customerIds"
-        multiple
-        filterable
-        clearable
-        collapse-tags
-        collapse-tags-tooltip
-        placeholder="选择关联客户（可不选）"
-        style="width: 100%"
-      >
-        <el-option v-for="c in customers" :key="c.id" :label="c.name" :value="c.id">
-          <span class="cust-opt-name">{{ c.name }}</span>
-          <span v-if="c.enName" class="cust-opt-en">{{ c.enName }}</span>
-        </el-option>
-      </el-select>
-    </el-form-item>
-
     <!-- 第四行：描述（form-stretch：撑满剩余高度） -->
     <el-form-item label="描述" class="form-stretch">
       <el-input
