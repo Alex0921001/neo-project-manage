@@ -3,13 +3,13 @@
     :model-value="show"
     @update:model-value="emit('update:show', $event)"
     title="状态分组配置"
-    :default-width="560"
-    :default-height="500"
-    :min-width="480"
-    :min-height="380"
+    :default-width="700"
+    :default-height="520"
+    :min-width="600"
+    :min-height="400"
   >
     <div class="sg-body">
-      <div class="sg-tip">拖动右侧手柄调整顺序，改动立即生效并自动保存。</div>
+      <div class="sg-tip">拖动右侧手柄调整顺序，改动立即生效并自动保存。排序方式全部分组共用，改一处其余同步变化。</div>
 
       <draggable
         v-model="local.order"
@@ -59,6 +59,16 @@
               <option :value="20">20</option>
               <option value="all">全部</option>
             </select>
+
+            <!-- 排序方式：所有行绑定同一份 local.sort，改一行其余行同步（纵向锁定） -->
+            <select
+              class="sg-select sg-sort"
+              :value="local.sort"
+              :disabled="!local.visible[name]"
+              @change="setSort"
+            >
+              <option v-for="o in SORT_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
+            </select>
           </div>
         </template>
       </draggable>
@@ -75,6 +85,9 @@
 import { ref, watch } from "vue";
 import draggable from "vuedraggable";
 import FloatPanel from "../../../components/FloatPanel.vue";
+import { PROJECT_SORT_OPTIONS, DEFAULT_PROJECT_SORT, isProjectSort } from "../../../utils/projectSort.js";
+
+const SORT_OPTIONS = PROJECT_SORT_OPTIONS;
 
 /** 分组键固定 7 个：已延期不占键，随「待开始」组展示与计数 */
 const GROUP_NAMES = ["预开始", "待开始", "进行中", "预结束", "已完成", "已取消", "已归档"];
@@ -93,7 +106,7 @@ function buildDefault() {
     visible[k] = k !== ARCHIVED;
     limit[k] = k === ARCHIVED ? 5 : "all";
   }
-  return { order: [...GROUP_NAMES], visible, limit };
+  return { order: [...GROUP_NAMES], visible, limit, sort: DEFAULT_PROJECT_SORT };
 }
 
 function normalize(cfg) {
@@ -118,7 +131,9 @@ function normalize(cfg) {
     const l = cfg.limit?.[k];
     limit[k] = l === "all" || [5, 10, 15, 20].includes(l) ? l : def.limit[k];
   }
-  return { order, visible, limit };
+  // 排序全局一份：非法/缺失回落默认排序
+  const sort = isProjectSort(cfg.sort) ? cfg.sort : DEFAULT_PROJECT_SORT;
+  return { order, visible, limit, sort };
 }
 
 const local = ref(normalize(props.config));
@@ -136,6 +151,7 @@ function commit() {
     order: [...local.value.order],
     visible: { ...local.value.visible },
     limit: { ...local.value.limit },
+    sort: local.value.sort,
   });
 }
 
@@ -147,6 +163,13 @@ function toggleVisible(name, event) {
 function setLimit(name, event) {
   const raw = event.target.value;
   local.value.limit[name] = raw === "all" ? "all" : Number(raw);
+  commit();
+}
+
+/** 排序方式：一行改变，所有分组行同步（均绑定 local.sort） */
+function setSort(event) {
+  const v = event.target.value;
+  local.value.sort = isProjectSort(v) ? v : DEFAULT_PROJECT_SORT;
   commit();
 }
 
@@ -183,7 +206,7 @@ function resetDefault() {
 
 .sg-row {
   display: grid;
-  grid-template-columns: 24px 1fr 44px 84px;
+  grid-template-columns: 24px 1fr 44px 84px 132px;
   align-items: center;
   gap: 10px;
   padding: 9px 10px;

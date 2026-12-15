@@ -37,6 +37,32 @@ test("默认配置：7 个分组键，归档默认隐藏，其余可见，归档
   assert.equal(cfg.order.includes("已延期"), false);
   assert.equal("已延期" in cfg.visible, false);
   assert.equal("已延期" in cfg.limit, false);
+  // 排序方式默认值
+  assert.equal(cfg.sort, "default");
+});
+
+test("排序方式：归一化保留合法值，非法/缺失回落 default", () => {
+  for (const s of ["startAsc", "startDesc", "nameAsc", "nameDesc", "progressAsc", "progressDesc", "default"]) {
+    const cfg = normalizeStatusGroups({ order: STATUS_GROUP_KEYS, visible: {}, limit: {}, sort: s });
+    assert.equal(cfg.sort, s, `${s} 应保留`);
+  }
+  for (const bad of ["unknown", "", null, undefined, 123]) {
+    const cfg = normalizeStatusGroups({ order: STATUS_GROUP_KEYS, visible: {}, limit: {}, sort: bad });
+    assert.equal(cfg.sort, "default", `非法值 ${JSON.stringify(bad)} 应回落 default`);
+  }
+});
+
+test("排序方式：整份覆盖写入并读回一致", () => {
+  data.updateProjectStatusGroups({
+    order: STATUS_GROUP_KEYS,
+    visible: {},
+    limit: {},
+    sort: "progressDesc",
+  });
+  assert.equal(data.getProjectStatusGroups().sort, "progressDesc");
+  // 不传 sort 时回落 default（整份覆盖语义）
+  data.updateProjectStatusGroups({ order: STATUS_GROUP_KEYS, visible: {}, limit: {} });
+  assert.equal(data.getProjectStatusGroups().sort, "default");
 });
 
 test("归一化：非法数量回落 all，合法档位保留", () => {

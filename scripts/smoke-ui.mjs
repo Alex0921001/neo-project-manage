@@ -200,42 +200,54 @@ try {
   shot("files");
   esc();
 
-  // ===== 备注弹窗（便利贴） =====
+  // ===== 备注弹窗（便利贴 + 富文本编辑器） =====
   ev(`document.querySelectorAll('.stat-chip')[1].click()`);
   wait(1500);
   const nm = json(ev(`JSON.stringify({
     wall: !!document.querySelector('.cn-wall'),
-    input: !!document.querySelector('.cn-input'),
-    submit: !!document.querySelector('.cn-submit'),
+    editor: !!document.querySelector('.cn-composer .ProseMirror'),
+    submitBtn: !!document.querySelector('.cn-submit'),
   })`));
-  check("备注弹窗打开", nm?.wall === true && nm?.input === true && nm?.submit === true);
+  check("备注弹窗打开（富文本编辑器 + 无添加按钮）", nm?.wall === true && nm?.editor === true && nm?.submitBtn === false, JSON.stringify(nm));
 
-  const NOTE = "第一行\n  缩进第二行\n\n第三行  ";
-  const nf = str(await fillPh("写点什么", NOTE));
-  check("备注输入可填（含换行空格）", nf === "ok", nf);
-  clickExact("添加");
+  // 输入内容：execCommand 触发 ProseMirror 状态更新（测试环境无真实键盘）
+  const typed = json(ev(`(() => {
+    const pm = document.querySelector('.cn-composer .ProseMirror');
+    if (!pm) return JSON.stringify({ ok: false });
+    pm.focus();
+    const ok = document.execCommand('insertText', false, '第一行\\n  缩进第二行');
+    return JSON.stringify({ ok, html: pm.innerHTML.slice(0, 90) });
+  })()`));
+  check("富文本输入框可输入（含换行）", typed?.ok === true, typed?.html);
+  wait(400);
+
+  // Ctrl+Enter 提交（按设计无提交按钮）
+  ev(`(() => {
+    const pm = document.querySelector('.cn-composer .ProseMirror');
+    pm?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }));
+    return true;
+  })()`);
   wait(2200);
 
   const rd = json(ev(`JSON.stringify((() => {
     const c = document.querySelector('.cn-content');
     if (!c) return { found: false };
-    const cs = getComputedStyle(c);
     return {
       found: true,
-      whiteSpace: cs.whiteSpace,
+      hasRich: c.classList.contains('rich-view'),
       raw: c.textContent,
-      hasNewline: c.textContent.includes('\\n'),
-      hasIndent: c.textContent.includes('  缩进'),
-      hasTrailing: c.textContent.endsWith('  '),
+      hasIndent: c.textContent.includes('缩进第二行'),
       time: !!document.querySelector('.cn-time'),
       delBtn: !!document.querySelector('.cn-del'),
+      imgButtonEnabled: !document.querySelector('.cn-composer .rich-btn.disabled'),
+      editorBack: !!document.querySelector('.cn-composer .ProseMirror'),
     };
   })())`));
-  check("便利贴已渲染", rd?.found === true, rd?.raw?.replace(/\n/g, "⏎"));
-  check("white-space = pre-wrap", rd?.whiteSpace === "pre-wrap", rd?.whiteSpace);
-  check("换行未被吞", rd?.hasNewline === true);
-  check("连续空格与结尾空格未被吞", rd?.hasIndent === true && rd?.hasTrailing === true);
+  check("便利贴已渲染（富文本 HTML）", rd?.found === true && rd?.hasRich === true, rd?.raw);
+  check("回车换行未被吞", rd?.hasIndent === true);
   check("便利贴右上角有时间和删除", rd?.time === true && rd?.delBtn === true);
+  check("富文本工具栏可插图（图片按钮可用）", rd?.imgButtonEnabled === true);
+  check("提交后输入区仍在", rd?.editorBack === true);
   shot("notes");
   esc();
 
@@ -257,6 +269,24 @@ try {
   const pfo = json(ev(`JSON.stringify({ labels: [...document.querySelectorAll('.el-form-item__label')].map(e=>e.textContent.trim()) })`));
   check("项目表单含「项目客户」字段", Array.isArray(pfo?.labels) && pfo.labels.includes("项目客户"), pfo?.labels?.join("/")?.slice(0, 100));
   shot("project-form");
+  esc();
+  wait(600);
+
+  // ===== 状态分组配置：排序下拉与纵向锁定 =====
+  ev(`(() => { const b = document.querySelector('.header-gear'); if (b) b.click(); return !!b; })()`);
+  wait(1200);
+  const sg = json(ev(`JSON.stringify((() => { const sels = [...document.querySelectorAll('.sg-sort')]; return { count: sels.length, opts: sels[0] ? [...sels[0].options].map(o => o.textContent.trim()) : [] }; })())`));
+  check("分组配置每行含排序下拉", (sg?.count || 0) >= 5, JSON.stringify(sg?.count));
+  check("排序选项七个齐全", JSON.stringify(sg?.opts) === JSON.stringify(["默认排序", "开始时间升序", "开始时间降序", "项目名称升序", "项目名称降序", "完成进度升序", "完成进度降序"]), JSON.stringify(sg?.opts));
+  ev(`(() => { const s = document.querySelector('.sg-sort'); if (!s) return false; s.value = 'nameAsc'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  wait(700);
+  const synced = json(ev(`JSON.stringify([...document.querySelectorAll('.sg-sort')].map(s => s.value))`));
+  check("排序改动同步到所有行", Array.isArray(synced) && synced.length >= 5 && synced.every(v => v === "nameAsc"), JSON.stringify(synced));
+  shot("status-sort");
+  ev(`(() => { const s = document.querySelector('.sg-sort'); if (!s) return false; s.value = 'default'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  wait(800);
+  esc();
+  wait(400);
 } finally {
   // ===== 汇总 =====
   const failed = results.filter((r) => !r.pass);

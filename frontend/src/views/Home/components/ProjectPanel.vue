@@ -129,6 +129,7 @@ import { listProjects, createProject, updateProject, copyProject as copyProjectA
 import { getStatusGroups, updateStatusGroups } from "../../../api/modules/statusGroup.js";
 import { toast } from "../../../toast.js";
 import { computeDisplayStatus } from "../../../utils/status.js";
+import { sortProjectItems, DEFAULT_PROJECT_SORT } from "../../../utils/projectSort.js";
 import ProjectCard from "./ProjectCard.vue";
 import ProjectFormModal from "./ProjectFormModal.vue";
 import ArchivedProjectsModal from "./ArchivedProjectsModal.vue";
@@ -165,6 +166,7 @@ const DEFAULT_STATUS_CONFIG = {
   order: ["预开始", "待开始", "进行中", "预结束", "已完成", "已取消", "已归档"],
   visible: { 预开始: true, 待开始: true, 进行中: true, 预结束: true, 已完成: true, 已取消: true, 已归档: false },
   limit: { 预开始: "all", 待开始: "all", 进行中: "all", 预结束: "all", 已完成: "all", 已取消: "all", 已归档: 5 },
+  sort: "default",
 };
 const statusConfig = ref(DEFAULT_STATUS_CONFIG);
 const statusCfgShow = ref(false);
@@ -223,17 +225,31 @@ const ARCHIVED_GROUP = "已归档";
 const pinSnapshot = new Map(); // id -> boolean
 const groupedProjects = computed(() => {
   const list = filteredProjects.value;
-  const by = (s) => list
+  // 排序方式来自状态分组配置（全局一份，7 个分组共用）；未配置时走原有默认排序
+  const sortKey = statusConfig.value?.sort || DEFAULT_PROJECT_SORT;
+
+  // 默认排序：未归档组按收藏置顶 + 创建时间倒序（保持原有行为）
+  const defaultActive = (s) => list
     .filter(p => !p.archived && computeDisplayStatus(p) === s)
     .slice()
     .sort((a, b) => ((pinSnapshot.get(b.id) ? 1 : 0) - (pinSnapshot.get(a.id) ? 1 : 0)) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-  const archived = list
-    .filter(p => p.archived)
-    .slice()
-    .sort((a, b) => new Date(b.archivedAt || 0).getTime() - new Date(a.archivedAt || 0).getTime());
+
+  const archivedAll = list.filter(p => p.archived);
+  const archived = sortKey === DEFAULT_PROJECT_SORT
+    ? archivedAll.slice().sort((a, b) => new Date(b.archivedAt || 0).getTime() - new Date(a.archivedAt || 0).getTime())
+    : sortProjectItems(archivedAll, sortKey);
+
   const map = {};
   for (const def of GROUP_DEFS) {
-    map[def.name] = def.name === ARCHIVED_GROUP ? archived : def.statuses.flatMap((s) => by(s));
+    if (def.name === ARCHIVED_GROUP) {
+      map[def.name] = archived;
+    } else if (sortKey === DEFAULT_PROJECT_SORT) {
+      map[def.name] = def.statuses.flatMap((s) => defaultActive(s));
+    } else {
+      // 显式排序：同一分组内（含已延期并入待开始）合并后统一排序
+      const items = list.filter(p => !p.archived && def.statuses.includes(computeDisplayStatus(p)));
+      map[def.name] = sortProjectItems(items, sortKey);
+    }
   }
   return map;
 });
