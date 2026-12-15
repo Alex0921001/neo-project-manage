@@ -279,9 +279,21 @@ export default function registerPluginUiRoutes(app, ctx) {
       const child = spawn(
         "powershell.exe",
         ["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
-        { detached: true, stdio: "ignore", windowsHide: false }
+        { stdio: "ignore", windowsHide: false }
       );
-      child.on("error", () => { /* 写盘失败由 result 环节/超时体现 */ });
+      // 实测：detached:true 时 PowerShell 静默退出不写文件（弹窗也不出）；不能加 detached
+      child.on("error", (err) => {
+        try {
+          fs.writeFileSync(outFile, PICK_ERROR_PREFIX + (err?.message || "spawn failed"), "utf-8");
+        } catch { /* 写不入则前端等到超时 */ }
+      });
+      // PowerShell 异常退出且没来得及写结果：补写错误，避免前端轮询到超时无提示
+      child.on("exit", (code) => {
+        if (code === 0) return;
+        try {
+          if (!fs.existsSync(outFile)) fs.writeFileSync(outFile, PICK_ERROR_PREFIX + `PowerShell 退出码 ${code}`, "utf-8");
+        } catch { /* ignore */ }
+      });
       child.unref();
       return c.json({ ok: true, id });
     } catch (e) {
