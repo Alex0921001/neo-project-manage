@@ -69,16 +69,15 @@
                 </button>
               </div>
             </div>
-            <!-- 内容：点击即编辑（textarea 就地替换，blur 保存） -->
+            <!-- 内容：点击即编辑（textarea 就地替换，高度跟随内容、无滚动条；blur 保存；光标落到点击位置） -->
             <textarea
               v-if="editingAnnId === a.id"
               v-model="editingContent"
-              rows="3"
               class="sticky-inline-input"
               ref="inlineInputEls"
               :data-ann-id="a.id"
-              @focus="$event.target.select()"
               @blur="saveInline(a)"
+              @input="onInlineInput"
               @keydown.meta.enter.prevent="saveInline(a)"
               @keydown.ctrl.enter.prevent="saveInline(a)"
               @keydown.escape.prevent="cancelInline()"
@@ -89,7 +88,7 @@
               :class="{ 'sticky-editable': !effectiveConfirmed(a) && !targetDone }"
               v-html="highlightRichText(formatDescription(a.content), keyword)"
               :title="effectiveConfirmed(a) || targetDone ? '' : '点击编辑'"
-              @click="!effectiveConfirmed(a) && !targetDone && startInline(a)"
+              @click="!effectiveConfirmed(a) && !targetDone && startInline(a, $event)"
             ></p>
             <!-- 脚：左=类型下拉（点击即改），右=时间 -->
             <div class="sticky-foot">
@@ -287,14 +286,60 @@ function effectiveConfirmed(a) {
 }
 
 // 点击内容 → 进入就地编辑（已确认的便利贴锁定，不可编辑）
-function startInline(ann) {
+// 编辑态与预览态样式一致：高度跟随内容、不出滚动条；光标定位到点击处（同临时任务）
+function fitInlineHeight(el) {
+  const t = el || (inlineInputEls.value || []).find((x) => x?.dataset?.annId === editingAnnId.value);
+  if (!t) return;
+  t.style.height = "auto";
+  t.style.height = t.scrollHeight + "px";
+}
+function onInlineInput(e) {
+  fitInlineHeight(e.target);
+}
+/** 纯文本判定：仅含换行（<br>）渲染时，点击坐标才能准确映射回原文偏移 */
+function isPlainAnnContent(s) {
+  return !/(?:<\/?(?:p|div|ul|ol|li|h[1-6]|strong|em|u|b|i|img|a|span|table)\b)/i.test(String(s || ""));
+}
+/** 用「光标前片段」算纯文本偏移：文本节点按长度累加，<br> 记 1 个字符（对应 \n） */
+function plainOffsetAtRange(el, range) {
+  try {
+    const pre = document.createRange();
+    pre.selectNodeContents(el);
+    pre.setEnd(range.startContainer, range.startOffset);
+    const frag = pre.cloneContents();
+    let len = 0;
+    const walk = (n) => {
+      if (n.nodeType === Node.TEXT_NODE) { len += n.nodeValue.length; return; }
+      if (n.nodeType === Node.ELEMENT_NODE && n.tagName === "BR") { len += 1; return; }
+      for (const c of n.childNodes || []) walk(c);
+    };
+    walk(frag);
+    return len;
+  } catch { return null; }
+}
+function startInline(ann, e) {
   if (effectiveConfirmed(ann) || editingSaving.value) return;
+  const raw = String(ann.content || "").replace(/\r\n?/g, "\n");
+  // 光标位置必须在点击时同步计算：此刻 DOM 还是显示态，caretRangeFromPoint 才能命中原文文本节点
+  let pos = null;
+  try {
+    if (e && isPlainAnnContent(raw)) {
+      const range = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
+      const el = e.currentTarget;
+      if (range && el && el.contains(range.startContainer)) pos = plainOffsetAtRange(el, range);
+    }
+  } catch { /* 降级末尾 */ }
+  if (pos == null || pos < 0) pos = raw.length;
   editingAnnId.value = ann.id;
-  editingContent.value = ann.content;
-  // 等 DOM 渲染后聚焦
-  requestAnimationFrame(() => {
+  editingContent.value = raw;
+  // 等 DOM 渲染后聚焦 + 适配高度 + 定位光标
+  nextTick(() => {
     const el = (inlineInputEls.value || []).find((x) => x?.dataset?.annId === ann.id);
-    el?.focus();
+    if (!el) return;
+    fitInlineHeight(el);
+    el.focus();
+    const p = Math.max(0, Math.min(pos, el.value.length));
+    try { el.setSelectionRange(p, p); } catch { /* ignore */ }
   });
 }
 // 失焦 / Ctrl+Enter → 保存（内容为空则回退显示原文）
@@ -672,24 +717,30 @@ async function toggleConfirm(ann) {
   color: oklch(0.42 0.15 150);
 }
 
-/* 内联编辑态：保留类型底色，仅叠加浮起阴影（去琥珀边框，编辑中便利贴呈“被拿起”层级） */
+/* 编辑态与预览态一致：不再叠加浮起阴影 */
 .sticky.sticky-editing {
-  box-shadow: var(--shadow-raised);
+  box-shadow: var(--shadow-sm);
 }
-/* 内联编辑 textarea：与便利贴同底色、无边框、贴合内容（Windows 便利贴式） */
+/* 内联编辑 textarea：与预览同字体、同字号、同行高、同底色，高度跟随内容（无滚动条） */
 .sticky-inline-input {
+  display: block;
   width: 100%;
   padding: 0;
-  margin-bottom: 8px;
+  margin: 0 0 8px;
   border: none;
   border-radius: 0;
-  font-size: 13px; line-height: 1.55;
+  font-size: 13px;
+  line-height: 1.55;
   background: transparent;
   color: var(--text);
   outline: none;
   resize: none;
   font-family: inherit;
-  min-height: 60px;
+  min-height: 0;
+  height: auto;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 /* 内容可点击编辑：hover 轻微提示（光标变化 + 半透明） */
 .sticky-editable {
