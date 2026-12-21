@@ -22,6 +22,22 @@ import {
 import { parsePlanFile } from "../../lib/plan-import.js";
 import { sanitizeHtml } from "../../lib/sanitize.js";
 
+/** HTML 文本化（卡片首屏预览用）：去脚本样式与标签，解常见实体，压缩空白 */
+function htmlToText(html) {
+  return String(html || "")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function registerKnowledgeRoutes(app, ctx = {}) {
   const dataDir = ctx.dataDir || path.join(process.cwd(), ".kb-data");
   const configPath = path.join(dataDir, "kb-config.json");
@@ -92,6 +108,41 @@ export function registerKnowledgeRoutes(app, ctx = {}) {
           entries: r.entries,
         },
       });
+    } catch (e) {
+      return c.json({ ok: false, error: e.message }, 400);
+    }
+  });
+
+  // ===== 卡片内容预览（列表卡片上的首屏缩略） =====
+
+  app.get("/api/kb/preview", async (c) => {
+    try {
+      const rootDir = requireRoot();
+      const rel = c.req.query("path") || "";
+      const abs = resolveInside(rootDir, rel);
+      if (!abs) throw new Error("路径不合法");
+      const name = path.basename(abs);
+      const ext = extOf(name);
+      const kind = kbKindOfExt(ext);
+      if (!kind) throw new Error("该类型不支持预览");
+      // 图片 / PDF / 旧版 doc 不出文字缩略：前端直接用缩略图或图标
+      if (kind === "image" || kind === "pdf" || kind === "doc") {
+        return c.json({ ok: true, data: { kind } });
+      }
+      const bytes = await readKbBytes(ctx.hostFs, abs);
+      if (bytes.length > 2 * 1024 * 1024) return c.json({ ok: true, data: { kind, tooLarge: true } });
+      if (kind === "md" || kind === "docx") {
+        const parsed = parsePlanFile(name, bytes);
+        return c.json({ ok: true, data: { kind, html: sanitizeHtml(parsed.content) } });
+      }
+      let text = bytes.toString("utf8");
+      if (kind === "json") {
+        try { text = JSON.stringify(JSON.parse(text), null, 2); } catch { /* 非法 JSON 原文展示 */ }
+      } else if (kind === "html") {
+        text = htmlToText(text);
+      }
+      text = text.replace(/\s+/g, " ").trim().slice(0, 400);
+      return c.json({ ok: true, data: { kind, text } });
     } catch (e) {
       return c.json({ ok: false, error: e.message }, 400);
     }

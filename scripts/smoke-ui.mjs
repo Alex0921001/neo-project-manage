@@ -514,6 +514,14 @@ try {
   check("不支持的类型不展示", !kbNames.includes("忽略.bin"), JSON.stringify(kbNames));
   const kbLongFit = json(ev(`JSON.stringify((() => { const el = [...document.querySelectorAll('.kb-card-name')].find(e => e.textContent.includes('非常非常长')); return el ? { full: el.textContent.includes('2026'), fit: el.scrollWidth <= el.clientWidth + 1 } : null; })())`));
   check("长文件名完整展示不被截断", kbLongFit?.full === true && kbLongFit?.fit === true, JSON.stringify(kbLongFit));
+  wait(700);
+  const kbPrev = json(ev(`JSON.stringify({
+    html: [...document.querySelectorAll('.kb-preview-html')].map(e => e.innerText).join(' '),
+    folderIcon: !!document.querySelector('.kb-card.is-folder .kb-folder-icon'),
+    folderStyleDiff: (() => { const f = document.querySelector('.kb-card.is-folder'); const d = [...document.querySelectorAll('.kb-card')].find(c => !c.classList.contains('is-folder')); if (!f || !d) return false; const cf = getComputedStyle(f), cd = getComputedStyle(d); return cf.borderColor !== cd.borderColor || cf.backgroundImage !== cd.backgroundImage; })(),
+  })`));
+  check("卡片首屏内容预览（非类型文字）", kbPrev?.html.includes("知识库说明正文"), (kbPrev?.html || "").slice(0, 60));
+  check("文件夹用文件夹图标且与文档卡片样式不同", kbPrev?.folderIcon === true && kbPrev?.folderStyleDiff === true, JSON.stringify({ icon: kbPrev?.folderIcon, diff: kbPrev?.folderStyleDiff }));
   shot("knowledge-list");
 
   // 3) 进入文件夹 + 返回上一级
@@ -550,7 +558,7 @@ try {
   wait(500);
   const kbMenu = json(ev(`JSON.stringify([...document.querySelectorAll('.kb-menu-item')].map(b => b.textContent.trim()))`));
   check("文件右键菜单四项", JSON.stringify(kbMenu) === JSON.stringify(["打开文件", "打开文件夹", "复制路径", "新建知识点"]), JSON.stringify(kbMenu));
-  ev(`(() => { const b = [...document.querySelectorAll('.kb-menu-item')].find(x => x.textContent.trim() === '新建知识点'); if (b) b.click(); return !!b; })()`);
+  ev(`(() => { const b = [...document.querySelectorAll('.kb-menu-item')].find(x => x.textContent.trim() === '新建知识点'); if (!b) return false; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); b.click(); return true; })()`);
   wait(900);
   const kbn = json(ev(`JSON.stringify({ modal: !!document.querySelector('.kbn-wrap'), opts: [...document.querySelectorAll('.kbn-select option')].map(o => o.value) })`));
   check("新建知识点弹窗：标题 + md/html 下拉 + 内容", kbn?.modal === true && JSON.stringify(kbn.opts) === JSON.stringify(["md", "html"]), JSON.stringify(kbn));

@@ -171,6 +171,24 @@ test("知识库路由：配置 → 列表 → 新建 → 读取 → 原始流", 
   assert.equal(r.body.data.kind, "text");
   assert.equal(r.body.data.text, "纯文本");
 
+  // 卡片首屏预览（列表卡片用）：md 返回 html、html 去标签、txt 文本、图片不出文本
+  fs.writeFileSync(path.join(root, "page.html"), "<h1>Hi</h1>");
+  r = await call("GET", "/api/kb/preview", { query: { path: "readme.md" } });
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.data.kind, "md");
+  assert.match(r.body.data.html, /你好/);
+  r = await call("GET", "/api/kb/preview", { query: { path: "page.html" } });
+  assert.equal(r.body.ok, true);
+  assert.ok(!r.body.data.text.includes("<h1"), "html 首屏预览应去标签");
+  assert.match(r.body.data.text, /Hi/);
+  r = await call("GET", "/api/kb/preview", { query: { path: "note.txt" } });
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.data.text, "纯文本");
+  r = await call("GET", "/api/kb/preview", { query: { path: "p.png" } });
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.data.kind, "image");
+  assert.equal(r.body.data.html, undefined);
+
   // 读 html 原文（走 srcdoc，不由后端渲染）
   fs.writeFileSync(path.join(root, "page.html"), "<h1>Hi</h1>");
   r = await call("GET", "/api/kb/read", { query: { path: "page.html" } });

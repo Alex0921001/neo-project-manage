@@ -20,6 +20,11 @@ export function listKb(dir = "", opts = {}) {
   return http.get("api/kb/list", { params: { dir }, ...opts });
 }
 
+/** 卡片首屏内容预览（md/docx 返回 html 片段；txt/json/html 返回文本缩略） */
+export function previewKb(path, opts = {}) {
+  return http.get("api/kb/preview", { params: { path }, ...opts });
+}
+
 /** 读文本 / md 渲染 / docx 解析内容 */
 export function readKb(path, opts = {}) {
   return http.get("api/kb/read", { params: { path }, ...opts });

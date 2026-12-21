@@ -63,8 +63,24 @@
             @contextmenu.prevent.stop="openItemMenu(it, $event)"
           >
             <div class="kb-card-thumb">
-              <img v-if="it.kind === 'image'" class="kb-card-thumb-img" :src="kbRawUrl(it.rel)" loading="lazy" alt="" />
-              <span v-else class="kb-card-type">{{ it.isDir ? "文件夹" : typeLabel(it.ext) }}</span>
+              <!-- 文件夹：文件夹图标（与文档卡片区分） -->
+              <svg v-if="it.isDir" class="kb-folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2.5h8.5A1.5 1.5 0 0 1 21 10v7.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-10z" />
+              </svg>
+              <!-- 图片：缩略图 -->
+              <img v-else-if="it.kind === 'image'" class="kb-card-thumb-img" :src="kbRawUrl(it.rel)" loading="lazy" alt="" />
+              <!-- 文本类：首屏内容预览（不是类型文字） -->
+              <div v-else-if="previews[it.rel]?.html" class="kb-card-preview kb-preview-html" v-html="previews[it.rel].html"></div>
+              <div v-else-if="previews[it.rel]?.text" class="kb-card-preview kb-preview-text">{{ previews[it.rel].text }}</div>
+              <div v-else-if="previews[it.rel]?.loading" class="kb-preview-skeleton">
+                <span></span><span></span><span></span>
+              </div>
+              <div v-else class="kb-file-fallback">
+                <svg class="kb-file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" />
+                </svg>
+                <span class="kb-file-ext">{{ typeLabel(it.ext) }}</span>
+              </div>
             </div>
             <div class="kb-card-name" :title="it.name">{{ it.name }}</div>
             <div class="kb-card-meta">
@@ -102,6 +118,7 @@ import {
   getKbConfig,
   setKbConfig,
   listKb,
+  previewKb,
   pickFolder,
   kbRawUrl,
   openFolderDirect,
@@ -121,6 +138,28 @@ const entries = ref([]);
 const listLoading = ref(false);
 const listError = ref("");
 const choosing = ref(false);
+// 卡片首屏内容预览缓存：rel -> { loading? , html?, text?, kind, tooLarge? , error? }
+const previews = reactive({});
+
+function needsPreview(it) {
+  return !it.isDir && it.kind && it.kind !== "image" && it.kind !== "pdf" && it.kind !== "doc";
+}
+
+/** 为当前目录里需要缩略的文件拉取首屏内容预览（有缓存不重复拉） */
+function loadPreviews(list) {
+  for (const it of list || []) {
+    if (!needsPreview(it)) continue;
+    if (previews[it.rel] !== undefined) continue;
+    previews[it.rel] = { loading: true };
+    previewKb(it.rel, { silent: true })
+      .then((res) => {
+        previews[it.rel] = res?.ok ? res.data : { error: true };
+      })
+      .catch(() => {
+        previews[it.rel] = { error: true };
+      });
+  }
+}
 
 const crumbs = computed(() => (currentDir.value ? currentDir.value.split("/") : []));
 function crumbDir(i) {
@@ -151,6 +190,7 @@ async function loadDir(dir) {
         rootDir.value = res.data.rootDir;
         rootName.value = res.data.name || "";
       }
+      loadPreviews(entries.value);
     } else {
       entries.value = [];
       listError.value = res?.error || "读取目录失败";
@@ -348,8 +388,12 @@ function menuRefresh() {
 }
 
 // ===== 生命周期 =====
-function onWinPointerDown() {
-  if (menu.show) closeMenu();
+function onWinPointerDown(e) {
+  if (!menu.show) return;
+  // 点在菜单内部不关闭：否则 pointerdown 先卸载菜单，click 永远不触发（右键菜单项点了没反应）
+  const t = e.target;
+  if (t && typeof t.closest === "function" && t.closest(".kb-menu")) return;
+  closeMenu();
 }
 function onWinKeydown(e) {
   if (e.key === "Escape" && menu.show) closeMenu();
@@ -589,7 +633,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-height: 168px;
+  min-height: 196px;
   padding: 14px;
   background: var(--bg-card);
   border: 1px solid var(--border-light);
@@ -603,20 +647,37 @@ onUnmounted(() => {
   border-color: var(--border);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05), 0 10px 24px rgba(0, 0, 0, 0.09);
 }
+/* 文件夹卡片：暖色底 + 文件夹图标，和文档白板卡片区分 */
+.kb-card.is-folder {
+  background: linear-gradient(180deg, var(--accent-warm-subtle), var(--bg-card) 82%);
+  border-color: var(--accent-warm);
+}
 .kb-card-thumb {
-  height: 62px;
+  height: 84px;
   border-radius: var(--radius-sm);
-  background: var(--bg);
+  background: var(--bg-card);
   border: 1px solid var(--border-light);
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
   overflow: hidden;
   flex-shrink: 0;
+  position: relative;
 }
 .kb-card.is-folder .kb-card-thumb {
-  background: var(--accent-warm-subtle);
-  border-color: transparent;
+  background: transparent;
+  border: 1px dashed var(--accent-warm);
+  align-items: center;
+  justify-content: center;
+}
+.kb-folder-icon {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+}
+.kb-folder-icon path {
+  fill: var(--accent-warm-subtle);
+  stroke: var(--accent-warm);
 }
 .kb-card-thumb-img {
   width: 100%;
@@ -624,15 +685,83 @@ onUnmounted(() => {
   object-fit: cover;
   display: block;
 }
-.kb-card-type {
-  font-size: 11px;
+/* 卡片首屏内容预览（白板底 + 实际内容） */
+.kb-card-preview {
+  width: 100%;
+  padding: 7px 10px;
+  overflow: hidden;
+  pointer-events: none;
+  text-align: left;
+}
+.kb-preview-html {
+  font-size: 8.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+.kb-preview-html :deep(h1) { font-size: 11px; margin: 0 0 2px; }
+.kb-preview-html :deep(h2) { font-size: 10px; margin: 0 0 2px; }
+.kb-preview-html :deep(h3) { font-size: 9.5px; margin: 0 0 2px; }
+.kb-preview-html :deep(p) { margin: 0 0 2px; }
+.kb-preview-html :deep(ul),
+.kb-preview-html :deep(ol) { margin: 0 0 2px; padding-left: 12px; }
+.kb-preview-html :deep(li) { margin: 0; }
+.kb-preview-html :deep(pre) { margin: 0; white-space: pre-wrap; }
+.kb-preview-html :deep(code) { font-family: var(--font-mono); }
+.kb-preview-html :deep(blockquote) { margin: 0 0 2px; padding-left: 6px; border-left: 2px solid var(--border); }
+.kb-preview-html :deep(table) { border-collapse: collapse; }
+.kb-preview-html :deep(th),
+.kb-preview-html :deep(td) { border: 1px solid var(--border-light); padding: 0 3px; }
+.kb-preview-text {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+}
+.kb-preview-skeleton {
+  width: 100%;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  justify-content: center;
+}
+.kb-preview-skeleton span {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  animation: kb-skeleton 1.2s ease-in-out infinite;
+}
+.kb-preview-skeleton span:nth-child(1) { width: 85%; }
+.kb-preview-skeleton span:nth-child(2) { width: 68%; }
+.kb-preview-skeleton span:nth-child(3) { width: 50%; }
+@keyframes kb-skeleton {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+.kb-file-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--text-tertiary);
+}
+.kb-file-icon {
+  width: 30px;
+  height: 30px;
+}
+.kb-file-ext {
+  font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--text-tertiary);
   text-transform: uppercase;
-}
-.kb-card.is-folder .kb-card-type {
-  color: var(--accent-warm-hover);
 }
 .kb-card-name {
   flex: 1;
