@@ -41,7 +41,9 @@
 10. list_messages { } / get_message_config { } → 消息中心 / 提醒配置
 ```
 
-## 工具清单（141 个）
+## 工具清单（tools/ 141 个，实际注册 129 个）
+
+> v3.5.0 起 `tools-hidden.json` 中的 12 个工具不注册到宿主工具表与 MCP（源码保留）：`ask_project`、`generate_report`、`get_project_risks`、`get_project_summaries`、`list_project_risks`、`summarize_project`、`list_messages`、`get_message_unread_count`、`get_message_config`、`update_message_config`、`mark_message_read`、`delete_message`。下表保留源码层面的完整清单。
 
 ### 创建
 
@@ -283,7 +285,7 @@ list_audit_logs { "projectId": "xxx", "dateFrom": "2026-08-01", "dateTo": "2026-
 
 ## 工具暴露方式
 
-本插件对外只提供一条通道：**App 自身注册的工具**（`neo-project-manage_*`，125 个），由 Hana 装载后按 `app/tools.expose-to-model` 授权暴露给模型。
+本插件对外只提供一条通道：**App 自身注册的工具**（`neo-project-manage_*`，当前 129 个），由 Hana 装载后按 `app/tools.expose-to-model` 授权暴露给模型。
 
 > v3.0.0 起已移除独立的 MCP server 通道（原 `mcp-server/index.js`）。接入统一走 App 工具，不再维护第二条同功能通道，避免同名工具重复与数据源分叉。
 

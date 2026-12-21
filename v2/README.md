@@ -1,4 +1,4 @@
-# neo-project-manage v2 App
+﻿# neo-project-manage v2 App
 
 `neo-project-manage` 的 v2 形态。与仓库里的 v1 插件**并行共存**，App id 不同，装上去不抢 v1 的工具名。
 
@@ -23,7 +23,7 @@ npm run build:v2
 
 ```
 manifest.json          # manifestVersion 2
-index.js               # defineApp 入口（注册 125 工具 + 挂载路由）
+index.js               # defineApp 入口（注册 129 工具（tools-hidden.json 隐藏 12 个） + 挂载路由）
 sdk/                   # 服务端 SDK（从 hana-app-creator 资产解出）
 lib/ tools/ backend/ icons/ docs/
 ui/index.html + ui/assets/*      # 前端构建产物
@@ -45,7 +45,7 @@ npm run validate:v2 -- --smoke # 运行时冒烟（UI 阶段需要 Electron）
 
 1. 把 `dist/neo-project-manage-v2/` 整个目录拷到 `<HANA_HOME>/apps/neo-project-manage-v2/`（目录名必须等于 manifest 的 `id`）。
 2. 重启 Hana，去「市场 → 已安装 → 待批准」批准它。
-3. 批准后 125 个工具进入工具注册表；进模型循环还需在「设置 → 应用 → 应用能力」里给这个 App 打开开关。
+3. 批准后 129 个工具进入工具注册表；进模型循环还需在「设置 → 应用 → 应用能力」里给这个 App 打开开关。
 
 或在 Hana Builder 的隔离环境里装载调试（本地目录安装支持「重新加载」）。
 

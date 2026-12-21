@@ -23,10 +23,18 @@ import { pathToFileURL } from "node:url";
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SKILL_PATH = path.join(ROOT, "skills", "neo-project-manage-tools", "SKILL.md");
 
+// tools-hidden.json 里的工具不注册（源码保留），不要求文档覆盖
+const hiddenTools = new Set();
+try {
+  const hiddenJson = JSON.parse(readFileSync(path.join(ROOT, "tools-hidden.json"), "utf-8"));
+  if (Array.isArray(hiddenJson.hidden)) for (const n of hiddenJson.hidden) hiddenTools.add(String(n));
+} catch { /* 无清单忽略 */ }
+
 /** name -> { required, props, nested: [{prop, fields}], enums: [{prop, field|null, values}] } */
 const tools = new Map();
 for (const f of readdirSync(path.join(ROOT, "tools")).filter((x) => x.endsWith(".js"))) {
   const mod = await import(pathToFileURL(path.join(ROOT, "tools", f)).href);
+  if (hiddenTools.has(mod.name)) continue;
   const params = mod.parameters ?? {};
   const props = params.properties ?? {};
   const required = params.required ?? [];

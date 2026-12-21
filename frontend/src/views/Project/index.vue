@@ -19,8 +19,7 @@
       <ProjectMeta :project="p" :set-label="currentSetLabel" @edit="showEditModal = true" @back="$emit('back')" @delete="onDeleteProject" @change-status="changeStatus" @archive="onArchiveProject" @unarchive="onUnarchiveProject" @search="searchShow = true" @open-customer="openCustomerDetail" />
     </div>
 
-    <!-- 项目概览：折叠面板，summary 数据随 loadProject 联动刷新 -->
-    <ProjectOverview ref="overviewRef" :project-id="p?.id || ''" @jump-task="(taskId) => onTabCalendarSelectTask({ taskId })" @jump-annotation="onJumpAnnotation" />
+    <!-- 项目概览已移除（V3.5.0）：ProjectOverview 组件源码保留，不再渲染 -->
 
     <!-- Tab 区 -->
     <section class="tab-section">
@@ -310,7 +309,6 @@ import { deleteNote } from "../../api/modules/note.js";
 import { usePersistedTabState } from "../../utils/usePersistedTabState.js";
 import { toast } from "../../toast.js";
 import ProjectMeta from "./components/ProjectMeta.vue";
-import ProjectOverview from "./components/ProjectOverview.vue";
 import TaskTab from "./components/TaskTab.vue";
 import FileTab from "./components/FileTab.vue";
 import NoteTab from "./components/NoteTab.vue";
@@ -349,7 +347,6 @@ const planTabRef = ref(null);
 const requirementTabRef = ref(null);
 const verificationTabRef = ref(null);
 const compareCount = ref(0);
-const overviewRef = ref(null);
 
 const currentSetLabel = computed(() => {
   if (!p.value?.projectSetId) return "";
@@ -558,9 +555,9 @@ function handleJump({ type, refId }) {
     tab.value = "requirements";
     nextTick(() => requirementTabRef.value?.openDetailById?.(refId));
   } else if (type === "note") {
-    // 备注内容在项目概览折叠面板（ProjectOverview 独立组件，非 tab）；切合法 tab + 提示，避免无效 tab 空白
-    tab.value = "tasks";
-    toast("备注内容请在项目概览查看");
+    // 备注现在是独立的「备注」tab（概览折叠面板已移除）
+    tab.value = "notes";
+    toast("已打开备注列表");
   } else if (type === "file") {
     tab.value = "files";
   } else if (type === "verification") {
@@ -715,8 +712,6 @@ async function loadProject() {
   const res = await getProject(props.projectId);
   if (!res?.ok) { toast("项目不存在", "error"); emit("back"); return; }
   p.value = res.data;
- // S13：项目数据变化（任务/文件/批注变更）后联动刷新概览总结
-  overviewRef.value?.refresh();
   // 消费日历跳转标记：切到任务 tab 并滚动定位到目标任务
   let scrollId = null;
   try { scrollId = sessionStorage.getItem("neo-pm-scroll-task"); sessionStorage.removeItem("neo-pm-scroll-task"); } catch { /* ignore */ }
@@ -769,13 +764,6 @@ function onTabCalendarSelectTask(payload) {
   if (!taskId) return;
   tab.value = "tasks";
   nextTick(() => taskTabRef.value?.scrollToTaskById?.(taskId));
-}
-
-// 概览/里程碑点击批注：切任务 tab → 展开祖先链 → 打开批注面板 → 高亮闪烁
-function onJumpAnnotation({ taskId, annotationId }) {
-  if (!taskId || !annotationId) return;
-  tab.value = "tasks";
-  nextTick(() => taskTabRef.value?.scrollToAnnotation?.(taskId, annotationId));
 }
 
 // ===== Archive / Unarchive（与首页右键归档同一数据调用：update_project 的 archived 参数） =====

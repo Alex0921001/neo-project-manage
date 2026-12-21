@@ -1,0 +1,17 @@
+{
+  "reason": "v3.5.0 隐藏：项目概览与消息中心入口已移除。工具源码与后端接口保留，只是不注册到宿主工具表与 MCP。",
+  "hidden": [
+    "ask_project",
+    "generate_report",
+    "get_project_risks",
+    "get_project_summaries",
+    "list_project_risks",
+    "summarize_project",
+    "list_messages",
+    "get_message_unread_count",
+    "get_message_config",
+    "update_message_config",
+    "mark_message_read",
+    "delete_message"
+  ]
+}

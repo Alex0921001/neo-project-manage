@@ -477,6 +477,94 @@ try {
   wait(800);
   esc();
   wait(400);
+
+  // ===== 知识库（V3.5.0） =====
+  // 1) 未配置：空态显示「添加知识库地址」
+  ev(`(() => { const t=[...document.querySelectorAll('.set-tab')].find(x=>x.textContent.trim().startsWith('知识库')); if(t) t.click(); return !!t; })()`);
+  wait(1300);
+  const kbEmpty = json(ev(`JSON.stringify({
+    page: !!document.querySelector('.kb-page'),
+    text: document.querySelector('.kb-empty')?.innerText || '',
+    btn: [...document.querySelectorAll('button')].some(b=>b.textContent.includes('添加知识库地址')),
+  })`));
+  check("知识库空态：显示「添加知识库地址」", kbEmpty?.page === true && kbEmpty?.btn === true && kbEmpty.text.includes("添加知识库地址"), JSON.stringify(kbEmpty).slice(0, 140));
+
+  // 2) 写 kb-config.json（由冒烟进程直接写 app-data），切走再切回重新挂载
+  const kbRoot = fs.mkdtempSync(path.join(os.tmpdir(), "neo-pm-kbroot-"));
+  fs.mkdirSync(path.join(kbRoot, "子目录"));
+  fs.writeFileSync(path.join(kbRoot, "子目录", "子项.txt"), "子项文本", "utf-8");
+  const kbLongName = "这是一个非常非常长的知识库文档文件名用来验证完整展示不被截断_2026.md";
+  fs.writeFileSync(path.join(kbRoot, kbLongName), "# 长文件名\n\n正文内容", "utf-8");
+  fs.writeFileSync(path.join(kbRoot, "说明.md"), "# 说明\n\n知识库说明正文", "utf-8");
+  fs.writeFileSync(path.join(kbRoot, "图片.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
+  fs.writeFileSync(path.join(kbRoot, "页面.html"), "<h1>HTML 页面</h1>", "utf-8");
+  fs.writeFileSync(path.join(kbRoot, "忽略.bin"), "x");
+  fs.writeFileSync(path.join(dataDir, "kb-config.json"), JSON.stringify({ rootDir: kbRoot }), "utf-8");
+
+  ev(`(() => { const t=[...document.querySelectorAll('.set-tab')].find(x=>x.textContent.includes('全部项目')); if(t) t.click(); return true; })()`);
+  wait(700);
+  ev(`(() => { const t=[...document.querySelectorAll('.set-tab')].find(x=>x.textContent.includes('知识库')); if(t) t.click(); return true; })()`);
+  wait(1600);
+  const kbList = json(ev(`JSON.stringify({
+    cards: [...document.querySelectorAll('.kb-card')].map(c => ({ name: c.querySelector('.kb-card-name')?.textContent.trim(), folder: c.classList.contains('is-folder') })),
+  })`));
+  const kbNames = (kbList?.cards || []).map((c) => c.name);
+  check("知识库列表：读取根目录内容", kbNames.length === 5, JSON.stringify(kbNames));
+  check("文件夹居上", kbList?.cards?.[0]?.folder === true && kbList.cards[0].name === "子目录", JSON.stringify(kbList?.cards?.[0]));
+  check("不支持的类型不展示", !kbNames.includes("忽略.bin"), JSON.stringify(kbNames));
+  const kbLongFit = json(ev(`JSON.stringify((() => { const el = [...document.querySelectorAll('.kb-card-name')].find(e => e.textContent.includes('非常非常长')); return el ? { full: el.textContent.includes('2026'), fit: el.scrollWidth <= el.clientWidth + 1 } : null; })())`));
+  check("长文件名完整展示不被截断", kbLongFit?.full === true && kbLongFit?.fit === true, JSON.stringify(kbLongFit));
+  shot("knowledge-list");
+
+  // 3) 进入文件夹 + 返回上一级
+  ev(`(() => { const c = document.querySelector('.kb-card.is-folder'); if (c) c.click(); return !!c; })()`);
+  wait(1300);
+  const kbSub = json(ev(`JSON.stringify({
+    names: [...document.querySelectorAll('.kb-card-name')].map(e=>e.textContent.trim()),
+    backDisabled: document.querySelector('.kb-back-btn')?.disabled,
+  })`));
+  check("进入文件夹：展示子项、返回上一级可用", Array.isArray(kbSub?.names) && kbSub.names.includes("子项.txt") && kbSub.backDisabled === false, JSON.stringify(kbSub));
+  ev(`document.querySelector('.kb-back-btn')?.click()`);
+  wait(1300);
+  check("返回上一级回到根目录", ev(`document.querySelectorAll('.kb-card').length === 5`) === "true");
+
+  // 4) 预览 md
+  const clickKbCard = (name) => ev(`(() => { const c = [...document.querySelectorAll('.kb-card')].find(x => x.querySelector('.kb-card-name')?.textContent.trim() === ${JSON.stringify(name)}); if (c) c.click(); return !!c; })()`);
+  clickKbCard("说明.md");
+  wait(1400);
+  const kbp = json(ev(`JSON.stringify({ panel: !!document.querySelector('.kbp-wrap'), html: document.querySelector('.kbp-html')?.innerText || '' })`));
+  check("点击 md 卡片预览并渲染", kbp?.panel === true && kbp.html.includes("知识库说明正文"), JSON.stringify(kbp).slice(0, 120));
+  ev(`document.querySelector('.float-panel-close')?.click()`);
+  wait(600);
+
+  // 5) 预览 html：沙箱 iframe
+  clickKbCard("页面.html");
+  wait(1400);
+  const kbHtml = json(ev(`JSON.stringify({ iframe: !!document.querySelector('iframe.kbp-frame'), sandbox: document.querySelector('iframe.kbp-frame')?.getAttribute('sandbox') })`));
+  check("HTML 预览使用沙箱 iframe", kbHtml?.iframe === true && kbHtml.sandbox === "", JSON.stringify(kbHtml));
+  ev(`document.querySelector('.float-panel-close')?.click()`);
+  wait(600);
+
+  // 6) 右键菜单 + 新建知识点
+  ev(`(() => { const c = [...document.querySelectorAll('.kb-card')].find(x => x.querySelector('.kb-card-name')?.textContent.trim() === '说明.md'); if (!c) return false; c.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 220, clientY: 220 })); return true; })()`);
+  wait(500);
+  const kbMenu = json(ev(`JSON.stringify([...document.querySelectorAll('.kb-menu-item')].map(b => b.textContent.trim()))`));
+  check("文件右键菜单四项", JSON.stringify(kbMenu) === JSON.stringify(["打开文件", "打开文件夹", "复制路径", "新建知识点"]), JSON.stringify(kbMenu));
+  ev(`(() => { const b = [...document.querySelectorAll('.kb-menu-item')].find(x => x.textContent.trim() === '新建知识点'); if (b) b.click(); return !!b; })()`);
+  wait(900);
+  const kbn = json(ev(`JSON.stringify({ modal: !!document.querySelector('.kbn-wrap'), opts: [...document.querySelectorAll('.kbn-select option')].map(o => o.value) })`));
+  check("新建知识点弹窗：标题 + md/html 下拉 + 内容", kbn?.modal === true && JSON.stringify(kbn.opts) === JSON.stringify(["md", "html"]), JSON.stringify(kbn));
+  await fillPh("知识点标题", "冒烟知识点");
+  await fillPh("输入 Markdown", "# 冒烟\n\n来自冒烟测试");
+  clickExact("保存");
+  wait(1900);
+  const kbCreatedFile = path.join(kbRoot, "冒烟知识点.md");
+  const kbCreated = fs.existsSync(kbCreatedFile) ? fs.readFileSync(kbCreatedFile, "utf-8") : "";
+  check("保存后直接在文件夹中创建 md 文件", kbCreated.includes("来自冒烟测试"), kbCreated.slice(0, 40).replace(/\n/g, " "));
+  const kbAfter = json(ev(`JSON.stringify([...document.querySelectorAll('.kb-card-name')].map(e => e.textContent.trim()))`));
+  check("新知识点出现在列表中", Array.isArray(kbAfter) && kbAfter.includes("冒烟知识点.md"), JSON.stringify(kbAfter));
+  shot("knowledge-created");
+  try { fs.rmSync(kbRoot, { recursive: true, force: true }); } catch { /* ignore */ }
 } finally {
   // ===== 汇总 =====
   const failed = results.filter((r) => !r.pass);

@@ -25,6 +25,7 @@ import { registerMessagesRoutes } from "./modules/messages.js";
 import { registerSearchRoutes } from "./modules/search.js";
 import { registerSettingsRoutes } from "./modules/settings.js";
 import { registerCustomersRoutes } from "./modules/customers.js";
+import { registerKnowledgeRoutes } from "./modules/knowledge.js";
 
 const __dirname_ui = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.join(__dirname_ui, "..");
@@ -178,6 +179,8 @@ export default function registerPluginUiRoutes(app, ctx) {
   registerSettingsRoutes(app, data);
   // 客户管理（客户 CRUD / 文件登记 / 备注 / 项目关联）
   registerCustomersRoutes(app, data, ctx);
+  // 知识库（根目录配置 / 列目录 / 预览读取 / 原始流 / 新建知识点）
+  registerKnowledgeRoutes(app, ctx);
 
  // 首次启动后台建 FTS 全量索引（非阻塞；已完成则空跑，脏标记不触发）
   setTimeout(() => {
@@ -239,69 +242,84 @@ export default function registerPluginUiRoutes(app, ctx) {
     } catch { /* 目录不存在等忽略 */ }
   }
 
-  app.get("/api/pick-file/start", (c) => {
-    try {
-      fs.mkdirSync(pickDir, { recursive: true });
-      cleanupStalePickFiles();
-      const id = randomUUID().replace(/-/g, "");
-      const outFile = pickPathOf(id);
-      const outLiteral = outFile.replace(/'/g, "''");
-      // 用一个屏幕外置顶的不可见 Form 作为 owner：确保文件弹窗在前台，不被 Hana 窗口盖住
-      const script = [
-        `$out = '${outLiteral}'`,
-        `$enc = New-Object System.Text.UTF8Encoding($false)`,
-        `$content = '${PICK_CANCELED}'`,
-        `try {`,
-        `  Add-Type -AssemblyName System.Windows.Forms`,
-        `  Add-Type -AssemblyName System.Drawing`,
-        `  $owner = New-Object System.Windows.Forms.Form`,
-        `  $owner.TopMost = $true`,
-        `  $owner.ShowInTaskbar = $false`,
-        `  $owner.FormBorderStyle = 'None'`,
-        `  $owner.StartPosition = 'Manual'`,
-        `  $owner.Location = New-Object System.Drawing.Point(-3000, -3000)`,
-        `  $owner.Size = New-Object System.Drawing.Size(1, 1)`,
-        `  $owner.Show()`,
-        `  $f = New-Object System.Windows.Forms.OpenFileDialog`,
-        `  $f.Multiselect = $true`,
-        `  $f.Filter = '所有文件 (*.*)|*.*'`,
-        `  $r = $f.ShowDialog($owner)`,
-        `  $owner.Close()`,
-        `  if ($r -eq [System.Windows.Forms.DialogResult]::OK -and $f.FileNames -and $f.FileNames.Length -gt 0) {`,
-        `    $content = (@($f.FileNames) -join [Environment]::NewLine)`,
-        `  }`,
-        `} catch {`,
-        `  $content = '${PICK_ERROR_PREFIX}' + $_.Exception.Message`,
-        `}`,
-        `[System.IO.File]::WriteAllText($out, $content, $enc)`,
-      ].join("\n");
-      const encoded = Buffer.from(script, "utf16le").toString("base64");
-      const child = spawn(
-        "powershell.exe",
-        ["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
-        { stdio: "ignore", windowsHide: false }
-      );
-      // 实测：detached:true 时 PowerShell 静默退出不写文件（弹窗也不出）；不能加 detached
-      child.on("error", (err) => {
-        try {
-          fs.writeFileSync(outFile, PICK_ERROR_PREFIX + (err?.message || "spawn failed"), "utf-8");
-        } catch { /* 写不入则前端等到超时 */ }
-      });
-      // PowerShell 异常退出且没来得及写结果：补写错误，避免前端轮询到超时无提示
-      child.on("exit", (code) => {
-        if (code === 0) return;
-        try {
-          if (!fs.existsSync(outFile)) fs.writeFileSync(outFile, PICK_ERROR_PREFIX + `PowerShell 退出码 ${code}`, "utf-8");
-        } catch { /* ignore */ }
-      });
-      child.unref();
-      return c.json({ ok: true, id });
-    } catch (e) {
-      return c.json({ ok: false, error: "打开文件选择窗口失败: " + e.message }, 400);
-    }
-  });
+  /**
+   * 启动系统选择窗（kind: "file" | "folder"）→ 返回 id，结果稍后轮询 result 接口读取。
+   * 文件与文件夹共用同一套两步协议与输出文件格式（每行一个路径）。
+   */
+  function spawnPicker(kind) {
+    fs.mkdirSync(pickDir, { recursive: true });
+    cleanupStalePickFiles();
+    const id = randomUUID().replace(/-/g, "");
+    const outFile = pickPathOf(id);
+    const outLiteral = outFile.replace(/'/g, "''");
+    const dialogLines = kind === "folder"
+      ? [
+          `  $f = New-Object System.Windows.Forms.FolderBrowserDialog`,
+          `  $f.Description = '选择知识库根目录'`,
+          `  $f.ShowNewFolderButton = $true`,
+          `  $r = $f.ShowDialog($owner)`,
+          `  $owner.Close()`,
+          `  if ($r -eq [System.Windows.Forms.DialogResult]::OK -and $f.SelectedPath) {`,
+          `    $content = $f.SelectedPath`,
+          `  }`,
+        ]
+      : [
+          `  $f = New-Object System.Windows.Forms.OpenFileDialog`,
+          `  $f.Multiselect = $true`,
+          `  $f.Filter = '所有文件 (*.*)|*.*'`,
+          `  $r = $f.ShowDialog($owner)`,
+          `  $owner.Close()`,
+          `  if ($r -eq [System.Windows.Forms.DialogResult]::OK -and $f.FileNames -and $f.FileNames.Length -gt 0) {`,
+          `    $content = (@($f.FileNames) -join [Environment]::NewLine)`,
+          `  }`,
+        ];
+    // 用一个屏幕外置顶的不可见 Form 作为 owner：确保弹窗在前台，不被 Hana 窗口盖住
+    const script = [
+      `$out = '${outLiteral}'`,
+      `$enc = New-Object System.Text.UTF8Encoding($false)`,
+      `$content = '${PICK_CANCELED}'`,
+      `try {`,
+      `  Add-Type -AssemblyName System.Windows.Forms`,
+      `  Add-Type -AssemblyName System.Drawing`,
+      `  $owner = New-Object System.Windows.Forms.Form`,
+      `  $owner.TopMost = $true`,
+      `  $owner.ShowInTaskbar = $false`,
+      `  $owner.FormBorderStyle = 'None'`,
+      `  $owner.StartPosition = 'Manual'`,
+      `  $owner.Location = New-Object System.Drawing.Point(-3000, -3000)`,
+      `  $owner.Size = New-Object System.Drawing.Size(1, 1)`,
+      `  $owner.Show()`,
+      ...dialogLines,
+      `} catch {`,
+      `  $content = '${PICK_ERROR_PREFIX}' + $_.Exception.Message`,
+      `}`,
+      `[System.IO.File]::WriteAllText($out, $content, $enc)`,
+    ].join("\n");
+    const encoded = Buffer.from(script, "utf16le").toString("base64");
+    const child = spawn(
+      "powershell.exe",
+      ["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
+      { stdio: "ignore", windowsHide: false }
+    );
+    // 实测：detached:true 时 PowerShell 静默退出不写文件（弹窗也不出）；不能加 detached
+    child.on("error", (err) => {
+      try {
+        fs.writeFileSync(outFile, PICK_ERROR_PREFIX + (err?.message || "spawn failed"), "utf-8");
+      } catch { /* 写不入则前端等到超时 */ }
+    });
+    // PowerShell 异常退出且没来得及写结果：补写错误，避免前端轮询到超时无提示
+    child.on("exit", (code) => {
+      if (code === 0) return;
+      try {
+        if (!fs.existsSync(outFile)) fs.writeFileSync(outFile, PICK_ERROR_PREFIX + `PowerShell 退出码 ${code}`, "utf-8");
+      } catch { /* ignore */ }
+    });
+    child.unref();
+    return id;
+  }
 
-  app.get("/api/pick-file/result", (c) => {
+  /** 读取选择窗结果（文件 / 文件夹通用）；noun 用于提示文案 */
+  function readPickerResult(c, noun) {
     try {
       const id = c.req.query("id") || "";
       if (!isPickId(id)) return c.json({ ok: false, error: "参数不合法" }, 400);
@@ -309,17 +327,36 @@ export default function registerPluginUiRoutes(app, ctx) {
       if (!fs.existsSync(fp)) return c.json({ ok: true, pending: true });
       const raw = fs.readFileSync(fp, "utf-8");
       try { fs.rmSync(fp, { force: true }); } catch { /* 读取后删除失败不影响结果 */ }
-      if (raw === PICK_CANCELED) return c.json({ ok: false, error: "未选择文件" });
+      if (raw === PICK_CANCELED) return c.json({ ok: false, error: `未选择${noun}` });
       if (raw.startsWith(PICK_ERROR_PREFIX)) {
-        return c.json({ ok: false, error: "选择文件失败: " + raw.slice(PICK_ERROR_PREFIX.length) });
+        return c.json({ ok: false, error: `选择${noun}失败: ` + raw.slice(PICK_ERROR_PREFIX.length) });
       }
       const paths = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-      if (paths.length === 0) return c.json({ ok: false, error: "未选择文件" });
+      if (paths.length === 0) return c.json({ ok: false, error: `未选择${noun}` });
       return c.json({ ok: true, paths });
     } catch (e) {
       return c.json({ ok: false, error: e.message }, 400);
     }
+  }
+
+  app.get("/api/pick-file/start", (c) => {
+    try {
+      return c.json({ ok: true, id: spawnPicker("file") });
+    } catch (e) {
+      return c.json({ ok: false, error: "打开文件选择窗口失败: " + e.message }, 400);
+    }
   });
+
+  app.get("/api/pick-folder/start", (c) => {
+    try {
+      return c.json({ ok: true, id: spawnPicker("folder") });
+    } catch (e) {
+      return c.json({ ok: false, error: "打开文件夹选择窗口失败: " + e.message }, 400);
+    }
+  });
+
+  app.get("/api/pick-file/result", (c) => readPickerResult(c, "文件"));
+  app.get("/api/pick-folder/result", (c) => readPickerResult(c, "文件夹"));
 
   // 旧同步入口：保留兼容旧版前端（新前端走 start + result）
   app.get("/api/pick-file", (c) => {
@@ -379,6 +416,13 @@ export default function registerPluginUiRoutes(app, ctx) {
       if (!filePath) return c.json({ ok: false, error: "缺少 path 参数" });
       // 同 open-file：只有确定不存在才拦，无权判定时放行
       if (existsSafe(filePath) === false) return c.json({ ok: false, error: "文件不存在或已被移动" });
+      // dir=1：直接打开该目录本身（知识库文件夹卡片右键「打开文件夹」）
+      if (c.req.query("dir") === "1") {
+        execFile("explorer.exe", [filePath], (err) => {
+          if (err) ctx.log.warn(`[open-folder] 打开目录失败: ${err.message}`);
+        });
+        return c.json({ ok: true });
+      }
       // windowsVerbatimArguments：参数原样传递；explorer 的 /select, 路径需自带引号，
       // 含空格路径不加引号会被 explorer 截断，回退打开默认位置（如「文档」）
       execFile("explorer.exe", [`/select,"${filePath}"`], { windowsVerbatimArguments: true }, (err) => {

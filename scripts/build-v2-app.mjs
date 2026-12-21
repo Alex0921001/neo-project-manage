@@ -61,6 +61,8 @@ step("复制 lib/tools/mcp-server/backend/icons/docs/skills", () => {
     cp(path.join(ROOT, dir), path.join(OUT, dir));
   }
   cp(path.join(ROOT, "routes"), path.join(OUT, "backend"));
+  // 隐藏工具清单：v2/index.js 与 mcp-server 读它决定哪些工具不注册（源码仍随包）
+  cp(path.join(ROOT, "tools-hidden.json"), path.join(OUT, "tools-hidden.json"));
   // v2 用 node:sqlite，原生 better-sqlite3 不必打包
   rm(path.join(OUT, "lib", "vendor"));
   rm(path.join(OUT, "lib", "node_modules"));

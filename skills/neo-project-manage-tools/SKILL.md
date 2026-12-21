@@ -1,36 +1,36 @@
 ---
 name: neo-project-manage-tools
-description: 项目管理 App（neo-project-manage）125 个工具的参数索引，调用任何项目/任务类工具前先查这里。给全每个工具的必填参数、单条与批量接口的取舍、以及会直接报错的业务前置条件。触发场景：查项目进度、建任务或子任务、加便利贴批注、写方案或需求、发评论、跑验证卡与验证项、记临时任务、登记文件、管成员、看消息与审计、全文检索、还原版本、生成项目总结与周报。
+description: 项目管理 App（neo-project-manage）129 个工具的参数索引，调用任何项目/任务类工具前先查这里。给全每个工具的必填参数、单条与批量接口的取舍、以及会直接报错的业务前置条件。触发场景：查项目进度、建任务或子任务、加便利贴批注、写方案或需求、发评论、跑验证卡与验证项、记临时任务、登记文件、管成员、看审计、全文检索、还原版本。
 ---
 
 # 项目管理工具索引
 
-App id `neo-project-manage-v2`，141 个工具。下面的表就是索引：**参数列只列必填字段**，标「无」的表示必填为空，`items[].content` 这种写法表示数组元素内的必填字段。
+App id `neo-project-manage-v2`，129 个工具（tools/ 下共 141 个，其中 12 个在 `tools-hidden.json` 中隐藏，不注册）。下面的表就是索引：**参数列只列必填字段**，标「无」的表示必填为空，`items[].content` 这种写法表示数组元素内的必填字段。
 
 ## 一、工具名被宿主截断成哈希
 
-宿主把工具名压成「前 4 个字符 + 12 位哈希」，例如 `..._crea_f27b4a7cdd10` 就是 `create_task`。后缀哈希不携带语义，141 个工具落在 27 个前缀里：
+宿主把工具名压成「前 4 个字符 + 12 位哈希」，例如 `..._crea_f27b4a7cdd10` 就是 `create_task`。后缀哈希不携带语义，129 个工具落在 23 个前缀里：
 
 | 前缀 | 数量 | 覆盖的动作 |
 |---|---|---|
-| `dele` | 27 | 全部删除 |
-| `upda` | 25 | 全部更新、编辑、状态流转 |
-| `list` | 21 | 全部列表查询 |
+| `dele` | 26 | 全部删除 |
+| `upda` | 24 | 全部更新、编辑、状态流转 |
+| `list` | 19 | 全部列表查询 |
 | `crea` | 20 | 全部新建（单条） |
-| `get_` | 12 | 详情、配置、未读数 |
+| `get_` | 8 | 详情、配置 |
 | `add_` | 6 | 追加评论、追加验证项、登记客户文件 |
 | `quic` | 6 | 临时任务（quick_task_*） |
 | `link` / `unli` | 各 2 | 关联 / 解除关联 |
 | `set_` | 2 | 客户关联覆盖、版本备注 |
 | `togg` | 2 | 勾选 / 退回验证项 |
 
-其余 17 个前缀各只对应一个工具：`ask_`(ask_project)、`clea`(clear_verification_group)、`conf`(confirm_annotations)、`conv`(convert_plan_to_task)、`gene`(generate_report)、`impo`(import_plan_file)、`mark`(mark_message_read)、`move`(move_project_file)、`read`(read_project_file)、`regi`(register_project_file)、`rena`(rename_verification_category)、`repo`(report_verification_result)、`rest`(restore_version)、`sear`(search_all)、`summ`(summarize_project)、`veri`(verify_assertion_items)。
+其余 12 个前缀各只对应一个工具：`clea`(clear_verification_group)、`conf`(confirm_annotations)、`conv`(convert_plan_to_task)、`impo`(import_plan_file)、`move`(move_project_file)、`read`(read_project_file)、`regi`(register_project_file)、`rena`(rename_verification_category)、`repo`(report_verification_result)、`rest`(restore_version)、`sear`(search_all)、`veri`(verify_assertion_items)。
 
 用工具的三条纪律：
 
 1. 先按上面的前缀缩小范围，再在本文件按工具名查参数，**不要靠后缀哈希猜**。
-2. 表里查不到时，看会话工具表里工具自带的中文描述（141 个工具每个都有一句）；`tool_help` 不带参数能列出全部工具名但没有描述。`tool_search` 在部分环境不可用（`search_tokenizer_unavailable`），不要把它当唯一兑底。
-3. `dele_` 底下 27 个工具长得一模一样，全靠参数区分：看到 `taskIds` 就是任务、`annotationId` 就是批注、`planIds` 就是方案、`customerId`+`fileId` 就是客户文件。传错字段宿主会按 schema 报「xxx 不能为空」，代价是多一轮。
+2. 表里查不到时，看会话工具表里工具自带的中文描述（129 个工具每个都有一句）；`tool_help` 不带参数能列出全部工具名但没有描述。`tool_search` 在部分环境不可用（`search_tokenizer_unavailable`），不要把它当唯一兑底。
+3. `dele_` 底下 26 个工具长得一模一样，全靠参数区分：看到 `taskIds` 就是任务、`annotationId` 就是批注、`planIds` 就是方案、`customerId`+`fileId` 就是客户文件。传错字段宿主会按 schema 报「xxx 不能为空」，代价是多一轮。
 
 ## 二、写操作之前先拿 ID
 
@@ -69,12 +69,6 @@ ID 不能猜，按这条链路走：
 | `create_note` | `projectId`+`content` |
 | `update_note` | `projectId`+`noteId`+`content` |
 | `delete_note` | `projectId`+`noteId` |
-| `summarize_project` | `projectId`（结果会存档） |
-| `get_project_summaries` | `projectId` |
-| `get_project_risks` | `projectId`（只读，不存档） |
-| `list_project_risks` | 无（跨项目汇总，只统计非归档 + 进行中/待开始） |
-| `ask_project` | `projectId`（`scope` 选 summary/risks/decisions/timeline/files/requirements/plans/all） |
-| `generate_report` | `projectId`+`range`（thisWeek / lastWeek / last7days / custom） |
 | `link_project_session` | `projectId`+`sessionId` |
 | `list_project_sessions` | `projectId` |
 | `unlink_project_session` | `projectId`+`sessionId` |
@@ -256,7 +250,7 @@ ID 不能猜，按这条链路走：
 
 `create_project` 与 `update_project` 也接受可选 `customerIds` 数组，建/改项目时一步带上客户；`update_project` 不传则不改动已有关系。
 
-## 十四、成员、消息、审计、检索、版本
+## 十四、成员、审计、检索、版本
 
 | 工具 | 必填 |
 |---|---|
@@ -264,12 +258,6 @@ ID 不能猜，按这条链路走：
 | `create_member` | `name` |
 | `update_member` | `id`+`name` |
 | `delete_member` | `id`（只删名录，历史引用保留） |
-| `list_messages` | 无 |
-| `get_message_unread_count` | 无 |
-| `get_message_config` | 无 |
-| `update_message_config` | 无 |
-| `mark_message_read` | `ids` |
-| `delete_message` | `id` |
 | `list_audit_logs` | `projectId` |
 | `search_all` | `keyword`（3 字以上走 FTS5） |
 | `list_versions` | `projectId`+`targetType`（plan/requirement）+`targetId` |
@@ -319,8 +307,6 @@ ID 不能猜，按这条链路走：
 list_projects                        → 拿 projectId
 get_project { id, view: "summary" }  → 任务树轮廓
 list_tasks { projectId }             → 任务明细
-get_project_risks { projectId }      → 风险（只读）
-ask_project { projectId, scope: "all" } → 总结/决策/时间线一次拿全
 ```
 
 **建一条任务 + 说明性批注**

@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDataAccess } from "../lib/data.js";
+import { registerKnowledgeRoutes } from "../routes/modules/knowledge.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -19,6 +20,16 @@ const port = Number(process.env.SMOKE_PORT || 5199);
 const uiDir = process.env.SMOKE_UI_DIR || path.join(ROOT, "dist", "neo-project-manage-v2", "ui");
 
 const data = createDataAccess(dataDir);
+
+// 知识库路由：直接复用真实路由模块（用一个最小 app 收集器接住注册）
+const kbRoutes = new Map();
+registerKnowledgeRoutes(
+  {
+    get: (p, h) => kbRoutes.set("GET " + p, h),
+    post: (p, h) => kbRoutes.set("POST " + p, h),
+  },
+  { dataDir }
+);
 
 function json(res, code, obj) {
   const body = JSON.stringify(obj);
@@ -38,7 +49,24 @@ function readBody(req) {
 const MIME = { js: "text/javascript", css: "text/css", html: "text/html", png: "image/png", svg: "image/svg+xml" };
 
 /** 业务 API 分发（p 已去掉 /api 前缀，形如 /customers、/customers/xx/files） */
-function handleApi(method, p, q, body, res) {
+async function handleApi(method, p, q, body, res) {
+  // 知识库：走真实路由处理器（适配 hono 的 c.req / c.json / c.body 形状）
+  // 真实路由注册路径带 /api 前缀（如 /api/kb/config），这里补回去
+  if (p.startsWith("/kb/")) {
+    const h = kbRoutes.get(method + " /api" + p);
+    if (!h) return json(res, 404, { ok: false, error: `未实现: ${method} /api${p}` });
+    const c = {
+      req: { query: (k) => q[k], json: async () => body },
+      json: (obj, status = 200) => json(res, status, obj),
+      body: (bytes, status = 200, headers = {}) => {
+        const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes || "");
+        res.writeHead(status, { ...headers, "Content-Length": buf.length });
+        res.end(buf);
+      },
+    };
+    await h(c);
+    return;
+  }
   // 客户
   if (p === "/customers" && method === "GET") return json(res, 200, { ok: true, data: data.listCustomers({ keyword: q.keyword || "" }) });
   if (p === "/customers" && method === "POST") return json(res, 200, { ok: true, data: data.createCustomer(body) });
@@ -142,7 +170,7 @@ const server = http.createServer(async (req, res) => {
       let apiPath = p.slice(`${PREFIX}/routes`.length);
       if (apiPath.startsWith("/api/")) apiPath = apiPath.slice(4);
       else if (apiPath === "/api") apiPath = "/";
-      return handleApi(method, apiPath, q, body, res);
+      return await handleApi(method, apiPath, q, body, res);
     }
     // 根路径重定向到 App UI，模拟宿主打开
     if (p === "/" || p === "/index.html") {

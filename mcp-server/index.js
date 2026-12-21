@@ -47,7 +47,14 @@ const MCP_PROTOCOL_VERSION = "2025-03-26";
 // ── 驱动选择交给 lib/db.js（node:sqlite 优先，旧 Node 自动回退） ──
 
 // ── 加载工具（动态扫描 tools/，新增工具自动纳入） ──────
+// tools-hidden.json 列出的工具不暴露（源码保留，与宿主内工具表保持一致）
 const toolsDir = path.join(PLUGIN_ROOT, "tools");
+const hiddenTools = new Set();
+try {
+  const hiddenRaw = fs.readFileSync(path.join(PLUGIN_ROOT, "tools-hidden.json"), "utf-8");
+  const hiddenJson = JSON.parse(hiddenRaw);
+  if (Array.isArray(hiddenJson.hidden)) for (const n of hiddenJson.hidden) hiddenTools.add(String(n));
+} catch { /* 无清单时按全量暴露 */ }
 const toolFiles = fs.readdirSync(toolsDir)
   .filter(f => f.endsWith(".js"))
   .sort();
@@ -55,6 +62,7 @@ const toolFiles = fs.readdirSync(toolsDir)
 const tools = [];
 for (const file of toolFiles) {
   const mod = await import(pathToFileURL(path.join(toolsDir, file)).href);
+  if (hiddenTools.has(mod.name)) continue;
   tools.push({
     name: mod.name,
     description: mod.description,

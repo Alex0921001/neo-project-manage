@@ -39,6 +39,9 @@
       @count-change="customerCount = $event"
     />
 
+    <!-- 知识库页 -->
+    <KnowledgePage v-else-if="tab === 'kb'" />
+
     <!-- 右下角功能速查入口 -->
     <CapabilityCheatSheet />
   </div>
@@ -56,12 +59,13 @@ import HomeTopTabs from "./components/HomeTopTabs.vue";
 import QuickTaskPage from "./QuickTaskPage.vue";
 import AllProjectsPage from "./AllProjectsPage.vue";
 import CustomerPage from "./CustomerPage.vue";
+import KnowledgePage from "./KnowledgePage.vue";
 import CapabilityCheatSheet from "../../components/CapabilityCheatSheet.vue";
 
 const emit = defineEmits(["open-project", "go-calendar"]);
 
-// ===== 页签（三页各自独立，切换时整块挂载） =====
-const TABS = ["inbox", "all", "customer"];
+// ===== 页签（四页各自独立，切换时整块挂载） =====
+const TABS = ["inbox", "all", "customer", "kb"];
 const tab = ref("all");
 const STATE_KEY = "neo-pm-home";
 function saveState(k, v) {

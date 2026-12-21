@@ -1,5 +1,5 @@
 <template>
-  <!-- 顶部导航条：三个 tab（临时任务 / 全部项目 / 客户管理）+ 右侧图标入口 -->
+  <!-- 顶部导航条：四个 tab（临时任务 / 全部项目 / 客户管理 / 知识库）+ 右侧图标入口 -->
   <div class="set-tabs">
     <!-- 溢出用左右箭头平移（不延长滚动条） -->
     <button v-if="canScrollLeft" class="tab-arrow" title="向左滚动" @click="scrollTabs(-1)">
@@ -28,15 +28,8 @@
       <button class="tab-manage" title="全局搜索（Ctrl+F）" @click="searchShow = true">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       </button>
-      <!-- 消息中心入口 -->
-      <button class="tab-manage" title="消息中心" @click="msgShow = true">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-        <span v-if="unread > 0" class="unread-badge" :title="`${unread} 条未读消息`">{{ unread > 99 ? '99+' : unread }}</span>
-      </button>
     </div>
 
-    <!-- 消息中心弹窗 -->
-    <MessageCenterPanel v-model="msgShow" @changed="loadUnread" />
     <!-- 全局搜索弹窗 -->
     <SearchPanel v-model="searchShow" />
   </div>
@@ -44,12 +37,10 @@
 
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
-import { getUnreadCount } from "../../../api/modules/message.js";
-import MessageCenterPanel from "../MessageCenterPanel.vue";
 import SearchPanel from "../../../components/SearchPanel.vue";
 
 const props = defineProps({
-  // 当前 tab key：inbox / all / customer
+  // 当前 tab key：inbox / all / customer / kb
   value: { type: String, default: "all" },
   // 临时任务未完成条数
   quickCount: { type: Number, default: 0 },
@@ -64,6 +55,7 @@ const tabItems = computed(() => [
   { key: "inbox", label: "临时任务", count: props.quickCount, tip: "临时任务（不归属任何项目）" },
   { key: "all", label: "全部项目", count: props.projectCount, tip: "全部项目" },
   { key: "customer", label: "客户管理", count: props.customerCount, tip: "客户管理" },
+  { key: "kb", label: "知识库", tip: "知识库" },
 ]);
 
 // ===== 溢出左右箭头 =====
@@ -86,28 +78,15 @@ function scrollTabs(dir) {
 }
 watch(() => props.value, () => nextTick(updateArrowState));
 
-// ===== 消息中心 + 全局搜索 =====
-const msgShow = ref(false);
+// ===== 全局搜索 =====
 const searchShow = ref(false);
-const unread = ref(0);
-
-async function loadUnread() {
-  try {
-    const res = await getUnreadCount({}, { silent: true });
-    if (res?.ok) unread.value = res.data.unread || 0;
-  } catch { /* ignore */ }
-}
-watch(msgShow, (v) => { if (v) loadUnread(); });
 
 onMounted(() => {
   nextTick(updateArrowState);
   tabsObs = new ResizeObserver(updateArrowState);
   if (tabsInnerRef.value) tabsObs.observe(tabsInnerRef.value);
-  loadUnread();
 });
 onUnmounted(() => tabsObs?.disconnect());
-
-defineExpose({ loadUnread });
 </script>
 
 <style scoped>
@@ -199,22 +178,4 @@ defineExpose({ loadUnread });
   transition: all var(--duration-fast) var(--ease-out);
 }
 .tab-manage:hover { background: var(--bg-hover); color: var(--text); }
-.unread-badge {
-  position: absolute;
-  top: -4px;
-  right: -5px;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: var(--accent-warm);
-  color: #fff;
-  font-size: 9.5px;
-  font-weight: 700;
-  line-height: 15px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  box-shadow: 0 0 0 2px var(--bg-card);
-}
 </style>
