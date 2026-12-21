@@ -499,6 +499,16 @@ try {
   fs.writeFileSync(path.join(kbRoot, "图片.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
   fs.writeFileSync(path.join(kbRoot, "页面.html"), "<h1>HTML 页面</h1>", "utf-8");
   fs.writeFileSync(path.join(kbRoot, "忽略.bin"), "x");
+  // 拉开三个文件的修改时间，供时间排序校验（新→旧：长文件名 > 页面.html > 图片.png > 说明.md）
+  {
+    const nowSec = Date.now() / 1000;
+    try {
+      fs.utimesSync(path.join(kbRoot, "说明.md"), nowSec - 3600 * 3, nowSec - 3600 * 3);
+      fs.utimesSync(path.join(kbRoot, "图片.png"), nowSec - 3600 * 2, nowSec - 3600 * 2);
+      fs.utimesSync(path.join(kbRoot, "页面.html"), nowSec - 3600, nowSec - 3600);
+      fs.utimesSync(path.join(kbRoot, kbLongName), nowSec, nowSec);
+    } catch { /* ignore */ }
+  }
   fs.writeFileSync(path.join(dataDir, "kb-config.json"), JSON.stringify({ rootDir: kbRoot }), "utf-8");
 
   ev(`(() => { const t=[...document.querySelectorAll('.set-tab')].find(x=>x.textContent.includes('全部项目')); if(t) t.click(); return true; })()`);
@@ -527,6 +537,30 @@ try {
   check("卡片首屏内容预览（非类型文字）", kbPrev?.html.includes("知识库说明正文"), (kbPrev?.html || "").slice(0, 60));
   check("知识点预览区域放大（高度 >= 200px）", (kbPrev?.pageH || 0) >= 200, JSON.stringify({ h: kbPrev?.pageH }));
   shot("knowledge-list");
+
+  // 2.1) 文件名搜索 + 排序 + 空白处右键
+  await fillPh("搜索文件名", "说明");
+  wait(500);
+  const kbSearch = json(ev(`JSON.stringify({ files: [...document.querySelectorAll('.kb-knowledge-name')].map(e => e.textContent.trim()), folders: document.querySelectorAll('.kb-folder-item').length })`));
+  check("文件名模糊搜索生效", JSON.stringify(kbSearch?.files) === JSON.stringify(["说明.md"]) && kbSearch?.folders === 0, JSON.stringify(kbSearch));
+  await fillPh("搜索文件名", "");
+  wait(500);
+  const kbSortOpts = json(ev(`JSON.stringify([...document.querySelectorAll('.kb-sort-select option')].map(o => o.textContent.trim()))`));
+  check("排序下拉三项齐全", JSON.stringify(kbSortOpts) === JSON.stringify(["名称排序", "时间排序", "类型排序"]), JSON.stringify(kbSortOpts));
+  ev(`(() => { const s = document.querySelector('.kb-sort-select'); if (!s) return false; s.value = 'time'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  wait(500);
+  const kbTimeOrder = json(ev(`JSON.stringify([...document.querySelectorAll('.kb-knowledge-name')].map(e => e.textContent.trim()))`));
+  check("时间排序生效（新→旧）", kbTimeOrder?.[0] === kbLongName, JSON.stringify((kbTimeOrder || []).map(x => x.slice(0, 10))));
+  ev(`(() => { const s = document.querySelector('.kb-sort-select'); if (!s) return false; s.value = 'name'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  wait(500);
+  // 空白处右键：在 .kb-files 容器上触发（验证不是在 .kb-body 自身才生效）
+  ev(`(() => { const b = document.querySelector('.kb-files') || document.querySelector('.kb-body'); if (!b) return false; b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 320, clientY: 640 })); return true; })()`);
+  wait(500);
+  const kbBlankMenu = json(ev(`JSON.stringify([...document.querySelectorAll('.kb-menu-item')].map(b => b.textContent.trim()))`));
+  check("空白区域右键菜单（新建知识点/刷新）", JSON.stringify(kbBlankMenu) === JSON.stringify(["新建知识点", "刷新"]), JSON.stringify(kbBlankMenu));
+  ev(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`);
+  wait(400);
+  check("关闭右键菜单后列表仍在", ev(`document.querySelectorAll('.kb-knowledge').length === 4`) === "true");
 
   // 3) 进入文件夹 + 返回上一级
   ev(`(() => { const c = document.querySelector('.kb-folder-item'); if (c) c.click(); return !!c; })()`);
@@ -561,7 +595,7 @@ try {
   ev(`(() => { const c = [...document.querySelectorAll('.kb-knowledge')].find(x => x.querySelector('.kb-knowledge-name')?.textContent.trim() === '说明.md'); if (!c) return false; c.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 220, clientY: 220 })); return true; })()`);
   wait(500);
   const kbMenu = json(ev(`JSON.stringify([...document.querySelectorAll('.kb-menu-item')].map(b => b.textContent.trim()))`));
-  check("文件右键菜单四项", JSON.stringify(kbMenu) === JSON.stringify(["打开文件", "打开文件夹", "复制路径", "新建知识点"]), JSON.stringify(kbMenu));
+  check("文件右键菜单（顺序：默认程序打开→打开文件夹→新建知识点→复制路径）", JSON.stringify(kbMenu) === JSON.stringify(["使用默认程序打开", "打开文件夹", "新建知识点", "复制路径"]), JSON.stringify(kbMenu));
   ev(`(() => { const b = [...document.querySelectorAll('.kb-menu-item')].find(x => x.textContent.trim() === '新建知识点'); if (!b) return false; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); b.click(); return true; })()`);
   wait(900);
   const kbn = json(ev(`JSON.stringify({ modal: !!document.querySelector('.kbn-wrap'), opts: [...document.querySelectorAll('.kbn-select option')].map(o => o.value), sameRow: (() => { const s = document.querySelector('.kbn-select'), i = document.querySelector('.kbn-input'); if (!s || !i) return false; return Math.abs(s.getBoundingClientRect().top - i.getBoundingClientRect().top) < 8; })() })`));

@@ -37,12 +37,25 @@
           </div>
         </div>
         <div class="kb-head-right">
+          <!-- 文件名模糊搜索 + 排序（在「更换目录」左侧） -->
+          <div class="kb-search">
+            <svg class="kb-search-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" /><path d="M16.5 16.5L21 21" /></svg>
+            <input v-model="keyword" class="kb-search-input" placeholder="搜索文件名..." />
+            <button v-if="keyword" class="kb-search-clear" title="清空" @click="keyword = ''">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18" /><line x1="6" y1="18" x2="18" y2="6" /></svg>
+            </button>
+          </div>
+          <select v-model="sortBy" class="kb-sort-select" title="排序方式">
+            <option value="name">名称排序</option>
+            <option value="time">时间排序</option>
+            <option value="type">类型排序</option>
+          </select>
           <button class="kb-tool-btn" :disabled="choosing" @click="chooseRoot">{{ choosing ? "选择中…" : "更换目录" }}</button>
           <button class="kb-tool-btn" @click="loadDir(currentDir)">刷新</button>
         </div>
       </div>
 
-      <div class="kb-body" @contextmenu.self.prevent="openBlankMenu($event)">
+      <div class="kb-body" @contextmenu.prevent="openBlankMenu($event)">
         <div v-if="listLoading" class="kb-state">
           <span class="kb-spinner"></span>
           正在读取目录…
@@ -51,8 +64,9 @@
           <span>{{ listError }}</span>
           <button class="kb-link-btn" @click="loadDir(currentDir)">重试</button>
         </div>
-        <div v-else-if="entries.length === 0" class="kb-empty-dir">这个文件夹里还没有可展示的内容</div>
+        <div v-else-if="entries.length === 0" class="kb-empty-dir">{{ keyword.trim() ? "没有匹配的文件或文件夹" : "这个文件夹里还没有可展示的内容" }}</div>
         <template v-else>
+          <div v-if="folders.length === 0 && files.length === 0" class="kb-empty-dir">没有匹配的文件或文件夹</div>
           <!-- 文件夹区（独立一行，上方） -->
           <div v-if="folders.length" class="kb-folders">
             <div
@@ -108,10 +122,11 @@
     <Teleport to="body">
       <div v-if="menu.show" class="kb-menu" :style="menuStyle" @click.stop @contextmenu.prevent>
         <template v-if="menu.item">
-          <button v-if="!menu.item.isDir" class="kb-menu-item" @click="menuOpenFile">打开文件</button>
+          <button v-if="!menu.item.isDir" class="kb-menu-item" @click="menuOpenFile">使用默认程序打开</button>
           <button class="kb-menu-item" @click="menuOpenFolder">打开文件夹</button>
-          <button class="kb-menu-item" @click="menuCopyPath">复制路径</button>
           <button class="kb-menu-item" @click="menuNew">新建知识点</button>
+          <div class="kb-menu-sep"></div>
+          <button class="kb-menu-item" @click="menuCopyPath">复制路径</button>
         </template>
         <template v-else>
           <button class="kb-menu-item" @click="menuNew">新建知识点</button>
@@ -175,8 +190,39 @@ function loadPreviews(list) {
 }
 
 const crumbs = computed(() => (currentDir.value ? currentDir.value.split("/") : []));
-const folders = computed(() => entries.value.filter((e) => e.isDir));
-const files = computed(() => entries.value.filter((e) => !e.isDir));
+// 搜索 + 排序
+const keyword = ref("");
+const sortBy = ref("name");
+function byNameCmp(a, b) {
+  return a.name.localeCompare(b.name, "zh-CN", { numeric: true, sensitivity: "base" });
+}
+function byTimeCmp(a, b) {
+  const ta = Date.parse(a.mtime || "") || 0;
+  const tb = Date.parse(b.mtime || "") || 0;
+  return tb - ta || byNameCmp(a, b);
+}
+function byTypeCmp(a, b) {
+  const ea = String(a.ext || "").toLowerCase();
+  const eb = String(b.ext || "").toLowerCase();
+  return ea.localeCompare(eb) || byNameCmp(a, b);
+}
+const filteredEntries = computed(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  if (!kw) return entries.value;
+  return entries.value.filter((e) => e.name.toLowerCase().includes(kw));
+});
+const folders = computed(() => {
+  const arr = filteredEntries.value.filter((e) => e.isDir);
+  arr.sort(sortBy.value === "time" ? byTimeCmp : byNameCmp);
+  return arr;
+});
+const files = computed(() => {
+  const arr = filteredEntries.value.filter((e) => !e.isDir);
+  if (sortBy.value === "time") arr.sort(byTimeCmp);
+  else if (sortBy.value === "type") arr.sort(byTypeCmp);
+  else arr.sort(byNameCmp);
+  return arr;
+});
 function crumbDir(i) {
   return crumbs.value.slice(0, i + 1).join("/");
 }
@@ -549,6 +595,56 @@ onUnmounted(() => {
   gap: 6px;
   flex-shrink: 0;
 }
+.kb-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.kb-search-icon {
+  position: absolute;
+  left: 8px;
+  color: var(--text-tertiary);
+  pointer-events: none;
+}
+.kb-search-input {
+  width: 168px;
+  height: 30px;
+  padding: 0 24px 0 26px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+.kb-search-input:focus {
+  border-color: var(--accent-warm);
+}
+.kb-search-clear {
+  position: absolute;
+  right: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+}
+.kb-search-clear:hover {
+  color: var(--text);
+}
+.kb-sort-select {
+  height: 30px;
+  padding: 0 6px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  outline: none;
+  cursor: pointer;
+}
 .kb-back-btn {
   display: inline-flex;
   align-items: center;
@@ -832,5 +928,10 @@ onUnmounted(() => {
 }
 .kb-menu-item:hover {
   background: var(--bg-hover);
+}
+.kb-menu-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--border-light);
 }
 </style>
