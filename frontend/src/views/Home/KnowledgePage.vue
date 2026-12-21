@@ -52,42 +52,55 @@
           <button class="kb-link-btn" @click="loadDir(currentDir)">重试</button>
         </div>
         <div v-else-if="entries.length === 0" class="kb-empty-dir">这个文件夹里还没有可展示的内容</div>
-        <div v-else class="kb-grid">
-          <div
-            v-for="it in entries"
-            :key="it.rel"
-            class="kb-card"
-            :class="{ 'is-folder': it.isDir }"
-            :data-rel="it.rel"
-            @click="onCardClick(it)"
-            @contextmenu.prevent.stop="openItemMenu(it, $event)"
-          >
-            <div class="kb-card-thumb">
-              <!-- 文件夹：文件夹图标（与文档卡片区分） -->
-              <svg v-if="it.isDir" class="kb-folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2.5h8.5A1.5 1.5 0 0 1 21 10v7.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-10z" />
+        <template v-else>
+          <!-- 文件夹区（独立一行，上方） -->
+          <div v-if="folders.length" class="kb-folders">
+            <div
+              v-for="it in folders"
+              :key="it.rel"
+              class="kb-folder-item"
+              :data-rel="it.rel"
+              @click="onCardClick(it)"
+              @contextmenu.prevent.stop="openItemMenu(it, $event)"
+            >
+              <svg class="kb-folder-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                <path class="folder-back" d="M2.5 6.8A1.8 1.8 0 0 1 4.3 5h4.6l2 2h8.8A1.8 1.8 0 0 1 21.5 8.8V10h-19V6.8z" />
+                <path class="folder-front" d="M2.5 9.8h19l-1.7 8.6a1.8 1.8 0 0 1-1.76 1.4H6a1.8 1.8 0 0 1-1.76-1.4L2.5 9.8z" />
               </svg>
-              <!-- 图片：缩略图 -->
-              <img v-else-if="it.kind === 'image'" class="kb-card-thumb-img" :src="kbRawUrl(it.rel)" loading="lazy" alt="" />
-              <!-- 文本类：首屏内容预览（不是类型文字） -->
-              <div v-else-if="previews[it.rel]?.html" class="kb-card-preview kb-preview-html" v-html="previews[it.rel].html"></div>
-              <div v-else-if="previews[it.rel]?.text" class="kb-card-preview kb-preview-text">{{ previews[it.rel].text }}</div>
-              <div v-else-if="previews[it.rel]?.loading" class="kb-preview-skeleton">
-                <span></span><span></span><span></span>
-              </div>
-              <div v-else class="kb-file-fallback">
-                <svg class="kb-file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" />
-                </svg>
-                <span class="kb-file-ext">{{ typeLabel(it.ext) }}</span>
-              </div>
-            </div>
-            <div class="kb-card-name" :title="it.name">{{ it.name }}</div>
-            <div class="kb-card-meta">
-              {{ it.isDir ? "文件夹" : fmtMeta(it) }}
+              <span class="kb-folder-name" :title="it.name">{{ it.name }}</span>
             </div>
           </div>
-        </div>
+
+          <!-- 知识点区（独立一行，下方）：白色预览页 + 居中文件名 -->
+          <div v-if="files.length" class="kb-files">
+            <div
+              v-for="it in files"
+              :key="it.rel"
+              class="kb-knowledge"
+              :data-rel="it.rel"
+              @click="onCardClick(it)"
+              @contextmenu.prevent.stop="openItemMenu(it, $event)"
+            >
+              <div class="kb-preview-page">
+                <!-- 图片：缩略图 -->
+                <img v-if="it.kind === 'image'" class="kb-preview-page-img" :src="kbRawUrl(it.rel)" loading="lazy" alt="" />
+                <!-- 文本类：首屏内容预览 -->
+                <div v-else-if="previews[it.rel]?.html" class="kb-card-preview kb-preview-html" v-html="previews[it.rel].html"></div>
+                <div v-else-if="previews[it.rel]?.text" class="kb-card-preview kb-preview-text">{{ previews[it.rel].text }}</div>
+                <div v-else-if="previews[it.rel]?.loading" class="kb-preview-skeleton">
+                  <span></span><span></span><span></span><span></span>
+                </div>
+                <div v-else class="kb-file-fallback">
+                  <svg class="kb-file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" />
+                  </svg>
+                  <span class="kb-file-ext">{{ typeLabel(it.ext) }}</span>
+                </div>
+              </div>
+              <div class="kb-knowledge-name" :title="it.name">{{ it.name }}</div>
+            </div>
+          </div>
+        </template>
       </div>
     </template>
 
@@ -162,6 +175,8 @@ function loadPreviews(list) {
 }
 
 const crumbs = computed(() => (currentDir.value ? currentDir.value.split("/") : []));
+const folders = computed(() => entries.value.filter((e) => e.isDir));
+const files = computed(() => entries.value.filter((e) => !e.isDir));
 function crumbDir(i) {
   return crumbs.value.slice(0, i + 1).join("/");
 }
@@ -622,124 +637,142 @@ onUnmounted(() => {
   color: var(--text-tertiary);
   font-size: 13px;
 }
-.kb-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
-  gap: 14px;
-  align-content: start;
+/* 文件夹区：图标 + 名称单行排列 */
+.kb-folders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding-bottom: 12px;
+  margin-bottom: 18px;
+  border-bottom: 1px dashed var(--border-light);
 }
-/* 白板底卡片：白纸底 + 轻阴影 + 完整文件名（不截断） */
-.kb-card {
+.kb-folder-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+.kb-folder-item:hover {
+  background: var(--bg-hover);
+}
+.kb-folder-glyph {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+.kb-folder-glyph .folder-back {
+  fill: #e3a12f;
+}
+.kb-folder-glyph .folder-front {
+  fill: #ffd166;
+}
+.kb-folder-name {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+  word-break: break-word;
+}
+/* 知识点区：无外层卡片，只有白色预览页 + 居中文件名 */
+.kb-files {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 22px 18px;
+  align-content: start;
+  align-items: start;
+}
+.kb-knowledge {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-height: 196px;
-  padding: 14px;
-  background: var(--bg-card);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 16px rgba(0, 0, 0, 0.05);
+  min-width: 0;
   cursor: pointer;
-  transition: transform var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
 }
-.kb-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--border);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05), 0 10px 24px rgba(0, 0, 0, 0.09);
-}
-/* 文件夹卡片：暖色底 + 文件夹图标，和文档白板卡片区分 */
-.kb-card.is-folder {
-  background: linear-gradient(180deg, var(--accent-warm-subtle), var(--bg-card) 82%);
-  border-color: var(--accent-warm);
-}
-.kb-card-thumb {
-  height: 84px;
-  border-radius: var(--radius-sm);
+.kb-preview-page {
+  width: 100%;
+  height: 220px;
   background: var(--bg-card);
   border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  overflow: hidden;
   display: flex;
   align-items: stretch;
   justify-content: center;
-  overflow: hidden;
-  flex-shrink: 0;
-  position: relative;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: transform var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
 }
-.kb-card.is-folder .kb-card-thumb {
-  background: transparent;
-  border: 1px dashed var(--accent-warm);
-  align-items: center;
-  justify-content: center;
+.kb-knowledge:hover .kb-preview-page {
+  transform: translateY(-2px);
+  border-color: var(--border);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.1);
 }
-.kb-folder-icon {
-  width: 42px;
-  height: 42px;
-  flex-shrink: 0;
-}
-.kb-folder-icon path {
-  fill: var(--accent-warm-subtle);
-  stroke: var(--accent-warm);
-}
-.kb-card-thumb-img {
+.kb-preview-page-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
-/* 卡片首屏内容预览（白板底 + 实际内容） */
 .kb-card-preview {
   width: 100%;
-  padding: 7px 10px;
+  height: 100%;
+  padding: 10px 12px;
   overflow: hidden;
   pointer-events: none;
   text-align: left;
 }
 .kb-preview-html {
-  font-size: 8.5px;
-  line-height: 1.5;
-  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text);
   word-break: break-word;
 }
-.kb-preview-html :deep(h1) { font-size: 11px; margin: 0 0 2px; }
-.kb-preview-html :deep(h2) { font-size: 10px; margin: 0 0 2px; }
-.kb-preview-html :deep(h3) { font-size: 9.5px; margin: 0 0 2px; }
-.kb-preview-html :deep(p) { margin: 0 0 2px; }
+.kb-preview-html :deep(h1) { font-size: 15px; margin: 0 0 4px; }
+.kb-preview-html :deep(h2) { font-size: 13.5px; margin: 0 0 3px; }
+.kb-preview-html :deep(h3) { font-size: 12px; margin: 0 0 3px; }
+.kb-preview-html :deep(p) { margin: 0 0 4px; }
 .kb-preview-html :deep(ul),
-.kb-preview-html :deep(ol) { margin: 0 0 2px; padding-left: 12px; }
-.kb-preview-html :deep(li) { margin: 0; }
-.kb-preview-html :deep(pre) { margin: 0; white-space: pre-wrap; }
+.kb-preview-html :deep(ol) { margin: 0 0 4px; padding-left: 16px; }
+.kb-preview-html :deep(li) { margin: 0 0 1px; }
+.kb-preview-html :deep(pre) { margin: 0 0 4px; white-space: pre-wrap; }
 .kb-preview-html :deep(code) { font-family: var(--font-mono); }
-.kb-preview-html :deep(blockquote) { margin: 0 0 2px; padding-left: 6px; border-left: 2px solid var(--border); }
+.kb-preview-html :deep(blockquote) { margin: 0 0 4px; padding-left: 8px; border-left: 2px solid var(--border); }
 .kb-preview-html :deep(table) { border-collapse: collapse; }
 .kb-preview-html :deep(th),
-.kb-preview-html :deep(td) { border: 1px solid var(--border-light); padding: 0 3px; }
+.kb-preview-html :deep(td) { border: 1px solid var(--border-light); padding: 1px 4px; }
+.kb-preview-html :deep(img) { max-width: 100%; }
 .kb-preview-text {
   font-family: var(--font-mono);
-  font-size: 9.5px;
-  line-height: 1.55;
+  font-size: 10.5px;
+  line-height: 1.6;
   color: var(--text-secondary);
   white-space: pre-wrap;
   word-break: break-word;
   display: -webkit-box;
-  -webkit-line-clamp: 6;
+  -webkit-line-clamp: 13;
   -webkit-box-orient: vertical;
 }
 .kb-preview-skeleton {
   width: 100%;
-  padding: 10px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  justify-content: center;
+  gap: 8px;
+  justify-content: flex-start;
 }
 .kb-preview-skeleton span {
-  height: 6px;
-  border-radius: 3px;
+  height: 8px;
+  border-radius: 4px;
   background: var(--bg-hover);
   animation: kb-skeleton 1.2s ease-in-out infinite;
 }
 .kb-preview-skeleton span:nth-child(1) { width: 85%; }
 .kb-preview-skeleton span:nth-child(2) { width: 68%; }
-.kb-preview-skeleton span:nth-child(3) { width: 50%; }
+.kb-preview-skeleton span:nth-child(3) { width: 78%; }
+.kb-preview-skeleton span:nth-child(4) { width: 50%; }
 @keyframes kb-skeleton {
   0%, 100% { opacity: 0.45; }
   50% { opacity: 1; }
@@ -749,22 +782,22 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
   color: var(--text-tertiary);
 }
 .kb-file-icon {
-  width: 30px;
-  height: 30px;
+  width: 40px;
+  height: 40px;
 }
 .kb-file-ext {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--text-tertiary);
   text-transform: uppercase;
 }
-.kb-card-name {
-  flex: 1;
+.kb-knowledge-name {
+  text-align: center;
   font-size: 14px;
   font-weight: 600;
   line-height: 1.45;
@@ -772,11 +805,6 @@ onUnmounted(() => {
   word-break: break-word;
   overflow-wrap: anywhere;
   white-space: normal;
-}
-.kb-card-meta {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
 }
 
 /* 右键菜单 */

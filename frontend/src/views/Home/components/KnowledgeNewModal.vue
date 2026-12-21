@@ -9,8 +9,14 @@
     @update:model-value="$emit('update:modelValue', $event)"
   >
     <div class="kbn-wrap">
+      <!-- 类型 + 标题 同一行 -->
       <div class="kbn-row">
-        <label class="kbn-label">标题</label>
+        <label class="kbn-label">类型</label>
+        <select v-model="type" class="kbn-select">
+          <option value="md">md</option>
+          <option value="html">html</option>
+        </select>
+        <label class="kbn-label kbn-label-title">标题</label>
         <input
           ref="nameRef"
           v-model="name"
@@ -20,22 +26,21 @@
           @keydown.enter.stop
         />
       </div>
-      <div class="kbn-main">
-        <div class="kbn-type-col">
-          <label class="kbn-label">类型</label>
-          <select v-model="type" class="kbn-select">
-            <option value="md">md</option>
-            <option value="html">html</option>
-          </select>
-        </div>
-        <div class="kbn-editor-col">
-          <label class="kbn-label">内容</label>
-          <textarea
-            v-model="content"
-            class="kbn-textarea"
-            :placeholder="type === 'md' ? '输入 Markdown 内容…' : '输入 HTML 内容…'"
-          ></textarea>
-        </div>
+      <div class="kbn-editor-col">
+        <label class="kbn-label">内容</label>
+        <!-- md：多行纯文本；html：富文本框 -->
+        <textarea
+          v-if="type === 'md'"
+          v-model="content"
+          class="kbn-textarea"
+          placeholder="输入 Markdown 内容…"
+        ></textarea>
+        <RichEditor
+          v-else
+          v-model="content"
+          project-id="kb"
+          placeholder="输入 HTML 内容…"
+        />
       </div>
     </div>
     <template #footer>
@@ -49,6 +54,7 @@
 <script setup>
 import { ref, watch, nextTick } from "vue";
 import FloatPanel from "../../../components/FloatPanel.vue";
+import RichEditor from "../../../components/RichEditor.vue";
 import { createKb } from "../../../api/modules/knowledge.js";
 import { toast } from "../../../toast.js";
 
@@ -118,7 +124,7 @@ async function save() {
 .kbn-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-shrink: 0;
 }
 .kbn-label {
@@ -126,6 +132,22 @@ async function save() {
   font-weight: 600;
   color: var(--text-secondary);
   white-space: nowrap;
+}
+.kbn-label-title {
+  margin-left: 8px;
+}
+.kbn-select {
+  height: 34px;
+  width: 92px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  outline: none;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 .kbn-input {
   flex: 1;
@@ -139,36 +161,13 @@ async function save() {
   border-radius: var(--radius-sm);
   outline: none;
 }
-.kbn-input:focus {
+.kbn-input:focus,
+.kbn-select:focus {
   border-color: var(--accent-warm);
-}
-.kbn-main {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  gap: 12px;
-}
-.kbn-type-col {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 92px;
-  flex-shrink: 0;
-}
-.kbn-select {
-  height: 34px;
-  padding: 0 8px;
-  font-size: 13px;
-  color: var(--text);
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  outline: none;
-  cursor: pointer;
 }
 .kbn-editor-col {
   flex: 1;
-  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -190,6 +189,14 @@ async function save() {
 }
 .kbn-textarea:focus {
   border-color: var(--accent-warm);
+}
+/* 富文本编辑器填满内容区 */
+.kbn-editor-col :deep(.rich-editor) {
+  flex: 1;
+  min-height: 0;
+}
+.kbn-editor-col :deep(.rich-content) {
+  min-height: 0;
 }
 .kbn-dir {
   margin-right: auto;
