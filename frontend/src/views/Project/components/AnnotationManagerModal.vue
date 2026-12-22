@@ -74,6 +74,7 @@ import { ref, computed, watch } from "vue";
 import FloatPanel from "../../../components/FloatPanel.vue";
 import TaskTreeNode from "./TaskTreeNode.vue";
 import AnnotationPanel from "./AnnotationPanel.vue";
+import { getProjectTaskTree } from "../../../api/modules/task.js";
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -82,6 +83,15 @@ const props = defineProps({
   initialTaskId: { type: String, default: "" },
 });
 const emit = defineEmits(["update:modelValue", "changed"]);
+
+// 任务树自取（项目详情接口已瘦身，打开弹窗时按需拉取；props.tasks 仅作兼容傅入）
+const localTasks = ref([]);
+const tasks = computed(() => (localTasks.value.length ? localTasks.value : props.tasks));
+async function loadTasks() {
+  if (!props.projectId) return;
+  const res = await getProjectTaskTree(props.projectId, { silent: true });
+  if (res?.ok) localTasks.value = res.data || [];
+}
 
 const selectedTaskId = ref("");
 // 任务树整列折叠开关
@@ -111,11 +121,11 @@ const allAnnCount = computed(() => {
       walk(t.subtasks);
     }
   };
-  walk(props.tasks);
+  walk(tasks.value);
   return n;
 });
 
-const selectedTask = computed(() => findTaskInTree(props.tasks, selectedTaskId.value));
+const selectedTask = computed(() => findTaskInTree(tasks.value, selectedTaskId.value));
 
 function onSelect(id) {
   selectedTaskId.value = id;
@@ -134,17 +144,20 @@ function onResize({ width }) {
 function onOpen() {
   // 初始宽度 960（FloatPanel 默认值），供 onResize 边沿判断
   lastWidth = 960;
-  if (props.initialTaskId && findTaskInTree(props.tasks, props.initialTaskId)) {
+  if (props.initialTaskId && findTaskInTree(tasks.value, props.initialTaskId)) {
     selectedTaskId.value = props.initialTaskId;
-  } else if (props.tasks?.length) {
-    selectedTaskId.value = props.tasks[0].id;
+  } else if (tasks.value?.length) {
+    selectedTaskId.value = tasks.value[0].id;
   } else {
     selectedTaskId.value = "";
   }
 }
 
-watch(() => props.modelValue, (v) => {
-  if (v) onOpen();
+watch(() => props.modelValue, async (v) => {
+  if (!v) return;
+  lastWidth = 960;
+  await loadTasks();
+  onOpen();
 });
 </script>
 

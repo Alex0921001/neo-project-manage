@@ -618,6 +618,101 @@ try {
   check("新知识点出现在列表中", Array.isArray(kbAfter) && kbAfter.includes("冒烟知识点.md"), JSON.stringify(kbAfter));
   shot("knowledge-created");
   try { fs.rmSync(kbRoot, { recursive: true, force: true }); } catch { /* ignore */ }
+  // ===== 项目详情接口拆分 + 导图预览（V3.6.0） =====
+  const pid = pA?.data?.id;
+  // 造两条任务（带重试：偶发首个 POST 未写入时补一次）与一条备注
+  const postRetry = async (url, payload) => {
+    let r = await fetchJson(url, "POST", payload);
+    for (let i = 0; !r?.ok && i < 2; i++) { await new Promise((s) => setTimeout(s, 300)); r = await fetchJson(url, "POST", payload); }
+    return r;
+  };
+  const t1R = await postRetry(`${API}/projects/${pid}/tasks`, { name: "冒烟任务甲", description: "任务描述甲" });
+  const t2R = await postRetry(`${API}/projects/${pid}/tasks`, { name: "冒烟任务乙" });
+  const n1R = await postRetry(`${API}/projects/${pid}/notes`, { content: "冒烟备注内容一" });
+  check("造数据：两条任务 + 一条备注", t1R?.ok === true && t2R?.ok === true && n1R?.ok === true, JSON.stringify({ t1: t1R, t2: t2R, n1: n1R }).slice(0, 160));
+  const detailR = await fetchJson(`${API}/projects/${pid}`);
+  const dd = detailR?.data || {};
+  check("详情接口瘦身：只给基础信息与 stats，不带各分类数据", dd.id === pid && !!dd.stats && dd.tasks === undefined && dd.files === undefined && dd.folders === undefined && dd.notes === undefined && dd.requirements === undefined && dd.plans === undefined, Object.keys(dd).join(","));
+  const statsR = await fetchJson(`${API}/projects/${pid}/stats`);
+  const statKeys = ["taskCount", "incompleteTaskCount", "requirementCount", "planCount", "verificationCount", "fileCount", "noteCount", "auditCount"];
+  check("stats 接口字段齐全（含验证/审计计数）", !!statsR?.data && statKeys.every((k) => typeof statsR.data[k] === "number") && statsR.data.taskCount === 2 && statsR.data.noteCount === 1, JSON.stringify(statsR?.data));
+  const treeR = await fetchJson(`${API}/projects/${pid}/tasks?view=tree`);
+  check("任务树接口返回树结构", Array.isArray(treeR?.data) && treeR.data.length === 2 && treeR.data.some((t) => t.name === "冒烟任务甲"), JSON.stringify(treeR?.data?.map((t) => t.name)));
+  const notesR = await fetchJson(`${API}/projects/${pid}/notes`);
+  check("备注列表接口可用", Array.isArray(notesR?.data) && notesR.data.some((n) => String(n.content || "").includes("冒烟备注内容一")), JSON.stringify(notesR?.data?.length));
+
+  // 进入项目详情
+  ev(`(() => { const t=[...document.querySelectorAll('.set-tab')].find(x=>x.textContent.includes('全部项目')); if(t) t.click(); return true; })()`);
+  wait(1500);
+  ev(`(() => { const c=[...document.querySelectorAll('.project-card')].find(x=>x.textContent.includes('冒烟项目甲')); if(!c) return false; c.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return true; })()`);
+  wait(2400);
+  const pd = json(ev(`JSON.stringify({
+    meta: document.querySelector('.meta-title')?.textContent.trim() || '',
+    graphBtn: (() => { const b = document.querySelector('.meta-actions button[title="导图预览"]'); if (!b) return null; const s = b.nextElementSibling; return { exists: true, leftOfStatus: s ? b.getBoundingClientRect().right <= s.getBoundingClientRect().left + 4 : false }; })(),
+    taskNames: [...document.querySelectorAll('.task-card .task-name')].map(e => e.textContent.trim()),
+  })`));
+  check("项目详情加载：基础信息 + 任务 tab 自取数据渲染", pd?.meta === "冒烟项目甲" && Array.isArray(pd?.taskNames) && pd.taskNames.includes("冒烟任务甲"), JSON.stringify(pd)?.slice(0, 160));
+  check("导图预览按钮在状态按钮左侧", pd?.graphBtn?.exists === true && pd.graphBtn.leftOfStatus === true, JSON.stringify(pd?.graphBtn));
+
+  // 备注 tab 自取数据
+  ev(`(() => { const b = [...document.querySelectorAll('.tab-btn')].find(x => x.textContent.trim().startsWith('备注')); if (!b) return false; b.click(); return true; })()`);
+  wait(1600);
+  const notePanel = json(ev(`JSON.stringify([...document.querySelectorAll('.note-card .note-content')].map(e => e.innerText.trim()))`));
+  check("备注 tab 自取数据并渲染", Array.isArray(notePanel) && notePanel.some((t) => t.includes("冒烟备注内容一")), JSON.stringify(notePanel));
+
+  // 导图预览：打开、节点、收起/展开、缩放、返回
+  ev(`document.querySelector('.meta-actions button[title="导图预览"]')?.click()`);
+  wait(2200);
+  const gp = json(ev(`JSON.stringify({
+    overlay: !!document.querySelector('.graph-overlay'),
+    title: document.querySelector('.graph-title')?.textContent.trim() || '',
+    root: document.querySelector('.graph-overlay .gn-project .gn-name')?.textContent.trim() || '',
+    cats: [...document.querySelectorAll('.graph-overlay .gn-cat .gn-name')].map(e => e.textContent.trim()),
+    catCounts: [...document.querySelectorAll('.graph-overlay .gn-cat .gn-count')].map(e => e.textContent.trim()),
+    tasks: [...document.querySelectorAll('.graph-overlay .gn-task .gn-name')].map(e => e.textContent.trim()),
+    noteText: document.querySelector('.graph-overlay .gn-note .gn-note-content')?.innerText.trim() || '',
+    noteBox: (() => { const e = document.querySelector('.graph-overlay .gn-note'); if (!e) return null; return { w: e.offsetWidth, h: e.offsetHeight }; })(),
+    tools: ['.graph-back', 'button[title="缩小"]', 'button[title="放大"]', 'button[title="适应画布"]', 'button[title="一键全部展开"]', 'button[title="一键全部收起"]'].map(s => !!document.querySelector('.graph-overlay ' + s)),
+    zoom: document.querySelector('.graph-zoom')?.textContent.trim() || '',
+  })`));
+  check("导图预览打开：根节点 + 6 分类分支", gp?.overlay === true && gp.root === "冒烟项目甲" && JSON.stringify(gp?.cats) === JSON.stringify(["任务", "需求", "方案", "验证", "备注", "文件"]), JSON.stringify({ cats: gp?.cats, root: gp?.root }));
+  check("导图任务节点展示（含描述）", (gp?.tasks || []).includes("冒烟任务甲") && (gp?.tasks || []).includes("冒烟任务乙"), JSON.stringify(gp?.tasks));
+  // 备注卡片：宽度固定 360，高度随内容撑开（单行短文即一行高度，不截断）
+  check("导图备注卡片展示全文且宽度足够", (gp?.noteText || "").includes("冒烟备注内容一") && (gp?.noteBox?.w || 0) >= 300 && (gp?.noteBox?.h || 0) >= 30, JSON.stringify(gp?.noteBox));
+  check("导图控件齐全（返回/缩放/适应/展开收起）", Array.isArray(gp?.tools) && gp.tools.every(Boolean), JSON.stringify(gp?.tools));
+  shot("graph-preview");
+
+  // 收起一个分类（任务）→ 任务节点消失；再展开回来
+  ev(`(() => { const b = [...document.querySelectorAll('.graph-overlay .gn-cat')].find(x => x.textContent.includes('任务')); if (!b) return false; b.click(); return true; })()`);
+  wait(500);
+  const collapsedTasks = json(ev(`JSON.stringify({ n: document.querySelectorAll('.graph-overlay .gn-task').length, caret: [...document.querySelectorAll('.graph-overlay .gn-cat')].find(x => x.textContent.includes('任务'))?.textContent.includes('+') })`));
+  check("点击分类可收起（任务节点隐藏）", collapsedTasks?.n === 0 && collapsedTasks.caret === true, JSON.stringify(collapsedTasks));
+  ev(`(() => { const b = [...document.querySelectorAll('.graph-overlay .gn-cat')].find(x => x.textContent.includes('任务')); if (!b) return false; b.click(); return true; })()`);
+  wait(500);
+  check("再次点击分类可展开", ev(`document.querySelectorAll('.graph-overlay .gn-task').length`) === "2");
+
+  // 缩放
+  const z0 = gp?.zoom;
+  ev(`document.querySelector('.graph-overlay button[title="放大"]')?.click()`);
+  wait(700);
+  const z1 = str(ev(`JSON.stringify(document.querySelector('.graph-zoom')?.textContent.trim() || '')`));
+  check("放大按钮改变缩放比例", !!z1 && z1 !== z0, `${z0} -> ${z1}`);
+
+  // 一键全部收起 / 全部展开
+  ev(`document.querySelector('.graph-overlay button[title="一键全部收起"]')?.click()`);
+  wait(600);
+  const allCollapsed = json(ev(`JSON.stringify({ n: document.querySelectorAll('.graph-overlay .gn-task, .graph-overlay .gn-note').length })`));
+  check("一键全部收起：各分支节点隐藏", allCollapsed?.n === 0, JSON.stringify(allCollapsed));
+  ev(`document.querySelector('.graph-overlay button[title="一键全部展开"]')?.click()`);
+  wait(700);
+  const allExpanded = json(ev(`JSON.stringify({ n: document.querySelectorAll('.graph-overlay .gn-task, .graph-overlay .gn-note').length })`));
+  check("一键全部展开：节点恢复", (allExpanded?.n || 0) >= 3, JSON.stringify(allExpanded));
+
+  // 返回项目详情
+  ev(`document.querySelector('.graph-overlay .graph-back')?.click()`);
+  wait(800);
+  check("点返回关闭导图回到项目详情", ev(`!document.querySelector('.graph-overlay') && !!document.querySelector('.meta-title')`) === "true");
+  shot("graph-closed");
 } finally {
   // ===== 汇总 =====
   const failed = results.filter((r) => !r.pass);

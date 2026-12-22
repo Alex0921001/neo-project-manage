@@ -3,8 +3,14 @@
  */
 export function registerTasksRoutes(app, data) {
   // List tasks (flat, with status / assignee / keyword / dateRange filters)
+  // view=tree: 返回任务树（含 subtasks / annotations / fileRefs / planRefs），供任务 tab 使用
   app.get("/api/projects/:projectId/tasks", (c) => {
     try {
+      if (c.req.query("view") === "tree") {
+        const tree = data.getProjectTaskTree(c.req.param("projectId"));
+        if (!tree) return c.json({ ok: false, error: "项目不存在" }, 404);
+        return c.json({ ok: true, data: tree });
+      }
       const status = c.req.query("status") || "all";
       const assignee = c.req.query("assignee") || "";
       const keyword = c.req.query("keyword") || "";

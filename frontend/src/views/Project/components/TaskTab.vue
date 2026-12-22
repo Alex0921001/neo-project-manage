@@ -118,8 +118,8 @@
       @saved="onPlanDetailSaved"
       @created="onPlanDetailSaved"
       @edit-cancel="planDetailMode = 'read'"
-      @changed="() => emit('changed')"
-      @closed-detail="() => emit('changed')"
+      @changed="reload"
+      @closed-detail="reload"
       @close="planDetailShow = false"
     />
 
@@ -202,7 +202,7 @@
                   @edit-subtask="startEditSubtask"
                   @select-annotation="onSelectAnnotation"
                   @open-plan="openPlanDetail"
-                  @changed="$emit('changed')"
+                  @changed="reload"
                 />
               </template>
             </draggable>
@@ -246,7 +246,7 @@
               @edit-subtask="startEditSubtask"
               @select-annotation="onSelectAnnotation"
               @open-plan="openPlanDetail"
-              @changed="$emit('changed')"
+              @changed="reload"
             />
               </template>
             </draggable>
@@ -258,7 +258,7 @@
           :project-id="projectId"
           :task="activeTarget"
           :tasks="tasks"
-          @changed="() => emit('changed')"
+          @changed="reload"
           @close="closeAnnotation"
         />
       </aside>
@@ -270,7 +270,8 @@
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted, provide } from "vue";
 import draggable from "vuedraggable";
 import { listPlans } from "../../../api/modules/plan.js";
-import { listTasks, createTask, updateTask, moveTask, reorderTasks } from "../../../api/modules/task.js";
+import { listTasks, createTask, updateTask, moveTask, reorderTasks, getProjectTaskTree } from "../../../api/modules/task.js";
+import { listFiles } from "../../../api/modules/file.js";
 import { toast } from "../../../toast.js";
 import TaskCard from "./TaskCard.vue";
 import MilestoneTimeline from "./MilestoneTimeline.vue";
@@ -285,8 +286,6 @@ const RichEditor = createRichEditor();
 
 const props = defineProps({
   projectId: String,
-  tasks: { type: Array, default: () => [] },
-  files: { type: Array, default: () => [] },
   members: { type: Array, default: () => [] },
   planStart: { type: String, default: "" },
   planEnd: { type: String, default: "" },
@@ -295,7 +294,27 @@ const props = defineProps({
  // 任务排序：default=默认（拖拽序）/ priority=等级 / startDate=开始时间
   sortMode: { type: String, default: "default" },
 });
-const emit = defineEmits(["changed", "confirm-ask"]);
+const emit = defineEmits(["changed", "confirm-ask", "ready"]);
+
+// 任务树 / 文件列表自取（项目详情接口已瘦身，不再从父级 props 传入）
+const tasks = ref([]);
+const files = ref([]);
+async function loadTaskData() {
+  if (!props.projectId) return;
+  const [tr, fr] = await Promise.all([
+    getProjectTaskTree(props.projectId, { silent: true }),
+    listFiles(props.projectId, {}, { silent: true }),
+  ]);
+  if (tr?.ok) tasks.value = tr.data || [];
+  if (fr?.ok) files.value = fr.data || [];
+  emit("ready");
+}
+watch(() => props.projectId, (id) => { if (id) loadTaskData(); else tasks.value = []; }, { immediate: true });
+
+async function reload() {
+  await loadTaskData();
+  emit("changed"); // 通知父级刷新统计计数（不重拉项目详情）
+}
 
 // ===== 当前选中的批注目标 =====
 const activeTaskId = ref("");
@@ -325,26 +344,27 @@ function findTaskInTree(tasks, id) {
 }
 
 // 顶层任务 id（用于引导线定位）
-const activeTask = computed(() => findTaskInTree(props.tasks, activeTaskId.value));
+const activeTask = computed(() => findTaskInTree(tasks.value, activeTaskId.value));
 // 任意层级的目标 task（用于批注面板）
 const activeTarget = computed(() => {
   if (!activeSubtaskId.value) return activeTask.value;
-  return findTaskInTree(props.tasks, activeSubtaskId.value) || activeTask.value;
+  return findTaskInTree(tasks.value, activeSubtaskId.value) || activeTask.value;
 });
 
 // 定位批注：展开祖先链 → 打开批注面板 → 滚动到任务 → 批注卡片闪烁（概览/里程碑点击批注入口）
-function scrollToAnnotation(taskId, annotationId) {
+async function scrollToAnnotation(taskId, annotationId) {
   if (!taskId || !annotationId) return;
   // 1. 祖先链强制展开（目标可能是折叠父任务的子任务）
-  const path = findTaskPath(props.tasks, taskId);
+  const path = findTaskPath(tasks.value, taskId);
   if (path) forceExpandIds.value = path;
   // 2. 打开该任务的批注面板
   activeTaskId.value = taskId;
   activeSubtaskId.value = "";
   // 3. 刷新数据（批注确认态归位）+ 滚动任务卡
-  emit("changed");
+  await reload();
   highlightAnnId.value = annotationId;
-  nextTick(() => scrollToTaskById(taskId));
+  await nextTick();
+  scrollToTaskById(taskId);
   // 4. 2 秒后清除高亮标记（避免下次打开面板重复闪烁）
   setTimeout(() => { highlightAnnId.value = ""; }, 2500);
 }
@@ -354,13 +374,13 @@ function onSelectAnnotation({ taskId, subtaskId }) {
   activeTaskId.value = taskId;
   activeSubtaskId.value = subtaskId || "";
   // 打开面板时刷新一次数据：批注本地确认标记在此归位并按确认状态重排
-  emit("changed");
+  reload();
 }
 
 // 按批注 ID 定位（全文搜索跳转）：找到含该批注的任务 → 打开批注面板并定位
 function scrollToAnnotationById(annotationId) {
   if (!annotationId) return;
-  const found = findTaskByAnnotation(props.tasks, annotationId);
+  const found = findTaskByAnnotation(tasks.value, annotationId);
   if (found) scrollToAnnotation(found.id, annotationId);
 }
 
@@ -519,9 +539,9 @@ function sortTree(tasks, mode) {
 
 // ===== 任务分组：未完成 / 已完成，组内按数组顺序（拖拽后保持） =====
 
-// localTasks：与 props.tasks 镜像，拖拽时修改这里
-const localTasks = ref([...(props.tasks || [])]);
-watch(() => props.tasks, (v) => {
+// localTasks：与 tasks.value 镜像，拖拽时修改这里
+const localTasks = ref([...(tasks.value || [])]);
+watch(() => tasks.value, (v) => {
   localTasks.value = [...(v || [])];
 }, { immediate: false });
 
@@ -581,7 +601,7 @@ async function handleCrossMove(event) {
   const index = event.newIndex ?? 0;
   const res = await moveTask(props.projectId, taskId, { parentTaskId, index }, { silent: true });
   if (!res?.ok) toast(res?.error || "移动失败", "error");
-  emit("changed");
+  reload();
 }
 
 // 顶层 display computed（传入搜索过滤）
@@ -599,9 +619,9 @@ function scheduleSave(taskIds) {
     if (!res?.ok) {
       console.error("[reorder-tasks] failed:", res);
       toast(`排序保存失败：${res?.error || "未知错误"}`, "error");
-      emit("changed"); // 让父级重拉回滚
+      reload(); // 让父级重拉回滚
     } else {
-      emit("changed"); // 保存成功，刷新数据保证同步
+      reload(); // 保存成功，刷新数据保证同步
     }
   }, 500);
 }
@@ -666,7 +686,7 @@ function openPlanDetail(planId) {
 // 方案详情内编辑保存后：关闭弹窗 + 刷新任务树（planRefs 关联方案标签随之更新）
 function onPlanDetailSaved() {
   planDetailShow.value = false;
-  emit("changed");
+  reload();
 }
 
 // ===== 起止日期 range（P1）：单个 daterange 绑定，同步到 form.startDate/endDate =====
@@ -710,14 +730,14 @@ const milestoneOptions = [
 ];
 // 当前选中的父任务对象（供标题、日期限制使用）
 const selectedParentTask = computed(() =>
-  form.parentTaskId ? findTaskInTree(props.tasks, form.parentTaskId) : null
+  form.parentTaskId ? findTaskInTree(tasks.value, form.parentTaskId) : null
 );
 // 父任务候选项：编辑时排除自身及后代（防成环）；已完成任务的整棵子树不可选
 const parentOptions = computed(() => {
   const excludeIds = new Set();
   const selfId = editingSubId.value || editingId.value;
   if (selfId) {
-    const selfTask = findTaskInTree(props.tasks, selfId);
+    const selfTask = findTaskInTree(tasks.value, selfId);
     const stack = selfTask ? [selfTask] : [];
     while (stack.length) {
       const cur = stack.pop();
@@ -734,7 +754,7 @@ const parentOptions = computed(() => {
       walk(t.subtasks, depth + 1);
     }
   };
-  walk(props.tasks, 0);
+  walk(tasks.value, 0);
   return out;
 });
 const dialogTitle = computed(() => {
@@ -753,7 +773,7 @@ const rules = {
 // 待滚动定位的标记：POST 后设值，watch 捕捉数据回流后清值并滚动
 const pendingScroll = ref(null);  // { kind: 'task'|'subtask', id: string }
 const totalSubtaskCount = computed(() =>
-  props.tasks.reduce((sum, t) => sum + (t.subtasks?.length || 0), 0)
+  tasks.value.reduce((sum, t) => sum + (t.subtasks?.length || 0), 0)
 );
 
 // ===== 打开方式 =====
@@ -895,7 +915,7 @@ async function submitInline() {
         }
         // 父任务可能处于折叠/深层，展开祖先链让新子任务可见
         if (form.parentTaskId) {
-          const path = findTaskPath(props.tasks, form.parentTaskId);
+          const path = findTaskPath(tasks.value, form.parentTaskId);
           if (path?.length) forceExpandIds.value = path;
         }
         load();
@@ -906,7 +926,7 @@ async function submitInline() {
   }
 }
 
-function load() { emit("changed"); }
+function load() { reload(); }
 
 // 新建后滚动定位 + 高亮闪烁
 function scrollToTask(taskId) {
@@ -928,7 +948,7 @@ function scrollToTaskById(taskId) {
   if (!taskId) return;
   const root = layoutRef.value;
   // 1. 祖先链强制展开（目标可能是折叠父任务的子任务/孙任务，DOM 未渲染）
-  const path = findTaskPath(props.tasks, taskId);
+  const path = findTaskPath(tasks.value, taskId);
   if (path) forceExpandIds.value = path;
   // 2. 等 DOM 更新后滚动 + 闪烁（双 nextTick：forceExpandIds 的 watch 展开 + 子任务渲染各占一轮）
   nextTick(() => nextTick(() => {
@@ -955,7 +975,7 @@ function scrollToSubtask(subtaskId) {
 }
 
 // 监听数据回流 → 滚动定位
-watch(() => props.tasks.length, (newLen, oldLen) => {
+watch(() => tasks.value.length, (newLen, oldLen) => {
   if (pendingScroll.value?.kind === "task" && newLen > (oldLen ?? 0)) {
     const id = pendingScroll.value.id;
     pendingScroll.value = null;
@@ -1005,7 +1025,7 @@ async function markTaskDone({ task, done }) {  if (!task) return;
  // 父任务仍为完成时不能激活子任务（未完成状态只能从父任务向下同步）
     // 树节点字段为 parent_task_id（snake_case，buildTaskTree 原样保留）
     if (task.parent_task_id) {
-      const parent = findTaskInTree(props.tasks, task.parent_task_id);
+      const parent = findTaskInTree(tasks.value, task.parent_task_id);
       if (parent && parent.done) {
         toast(`无法激活子任务：父任务「${parent.name}」尚未激活，请先激活父任务`, "error");
         return;
@@ -1044,10 +1064,10 @@ const hasMilestones = computed(() => {
     }
     return false;
   };
-  return walk(props.tasks);
+  return walk(tasks.value);
 });
 
-defineExpose({ openAdd, scrollToTaskById, scrollToAnnotation, scrollToAnnotationById });
+defineExpose({ openAdd, scrollToTaskById, scrollToAnnotation, scrollToAnnotationById, reload });
 </script>
 
 <style scoped>

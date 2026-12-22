@@ -101,7 +101,7 @@ const props = defineProps({
   statusQuery: { type: String, default: "全部" }, // 状态筛选（index.vue 下拉，后端精确匹配）
   sortQuery: { type: String, default: "default" }, // default=创建时间倒序 / time=创建时间正序 / name=标题升序
 });
-const emit = defineEmits(["changed", "jump-task"]);
+const emit = defineEmits(["changed", "jump-task", "ready"]);
 
 const PAGE_SIZE = 10;
 const plans = ref([]);
@@ -253,7 +253,9 @@ async function load(p = page.value, keyword = props.searchQuery, status = props.
       if (page.value > totalPages.value) {
         page.value = totalPages.value;
         load(page.value, keyword, status);
+        return;
       }
+      emit("ready");
     } else {
       toast(res?.error || "加载方案失败", "error");
     }

@@ -73,8 +73,8 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from "vue";
-import { createNote, updateNote, deleteNote } from "../../../api/modules/note.js";
+import { ref, reactive, computed, watch } from "vue";
+import { createNote, updateNote, deleteNote, listNotes } from "../../../api/modules/note.js";
 import { toast } from "../../../toast.js";
 import FormDialog from "../../../components/FormDialog.vue";
 import { formatDescription, normalizeRichText } from "../../../utils/text.js";
@@ -86,10 +86,18 @@ const RichEditor = createRichEditor();
 
 const props = defineProps({
   projectId: String,
-  notes: { type: Array, default: () => [] },
   searchQuery: { type: String, default: "" },
 });
 const emit = defineEmits(["changed", "confirm-ask"]);
+
+// 备注数据自取（项目详情接口已瘦身，不再从父级 props 传入）
+const notes = ref([]);
+async function loadNotes() {
+  if (!props.projectId) return;
+  const res = await listNotes(props.projectId, { silent: true });
+  if (res?.ok) notes.value = res.data || [];
+}
+watch(() => props.projectId, (id) => { if (id) loadNotes(); }, { immediate: true });
 
 const dialogShow = ref(false);
 const editingId = ref(null);
@@ -116,13 +124,13 @@ function plainOf(html) {
 }
 const filteredNotes = computed(() => {
   const k = kw.value;
-  if (!k) return props.notes.slice().reverse();
-  return props.notes
+  if (!k) return notes.value.slice().reverse();
+  return notes.value
     .slice()
     .reverse()
     .filter((n) => plainOf(n.content).toLowerCase().includes(k.toLowerCase()));
 });
-const visibleNotes = computed(() => (kw.value ? filteredNotes.value : props.notes.slice().reverse()));
+const visibleNotes = computed(() => (kw.value ? filteredNotes.value : notes.value.slice().reverse()));
 function highlightSnippet(n) {
   const k = kw.value;
   const plain = plainOf(n.content);
@@ -133,7 +141,10 @@ function highlightSnippet(n) {
   return highlightKeyword(snippet, k);
 }
 
-function load() { emit("changed"); }
+async function load() {
+  await loadNotes();
+  emit("changed"); // 通知父级刷新统计计数（不重拉项目详情）
+}
 
 function formatDate(iso) {
   if (!iso) return "";
@@ -183,7 +194,7 @@ function askDelete(id) {
   emit("confirm-ask", { message: "确认删除此备注？", action: "delete-note", payload: id });
 }
 
-defineExpose({ openAdd: startAdd });
+defineExpose({ openAdd: startAdd, reload: load });
 </script>
 
 <style scoped>

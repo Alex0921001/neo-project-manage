@@ -88,7 +88,7 @@ const props = defineProps({
   statusQuery: { type: String, default: "全部" },
   sortQuery: { type: String, default: "default" }, // default=创建时间倒序 / priority=优先级 P0→P5
 });
-const emit = defineEmits(["changed"]);
+const emit = defineEmits(["changed", "ready"]);
 
 function statusKey(s) {
   return { 待处理: "todo", 已完成: "done", 已取消: "cancel" }[s] || "todo";
@@ -125,6 +125,7 @@ async function load(p = page.value, keyword = props.searchQuery, status = props.
         load(page.value);
         return;
       }
+      emit("ready");
     }
   } finally {
     if (seq === loadSeq) loading.value = false;

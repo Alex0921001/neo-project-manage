@@ -29,3 +29,7 @@ export function moveTask(projectId, id, data, opts = {}) {
 export function reorderSubtasks(projectId, id, data, opts = {}) {
   return http.post(`api/projects/${projectId}/tasks/${id}/reorder-subtasks`, data, opts);
 }
+
+export function getProjectTaskTree(projectId, opts = {}) {
+  return http.get(`api/projects/${projectId}/tasks`, { params: { view: "tree" }, ...opts });
+}

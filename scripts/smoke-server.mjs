@@ -112,13 +112,57 @@ async function handleApi(method, p, q, body, res) {
   if (m && method === "GET") return json(res, 200, { ok: true, data: data.listProjectCustomers(m[1]) });
   if (m && method === "PUT") return json(res, 200, { ok: true, data: data.setProjectCustomers(m[1], body?.customerIds) });
 
+  // 项目基础统计（轻量接口）
+  m = p.match(/^\/projects\/([^/]+)\/stats$/);
+  if (m && method === "GET") {
+    const overview = data.getProjectOverview(m[1]);
+    if (!overview) return json(res, 404, { ok: false, error: "项目不存在" });
+    return json(res, 200, { ok: true, data: overview.stats });
+  }
+
+  // 导图预览聚合接口
+  m = p.match(/^\/projects\/([^/]+)\/graph$/);
+  if (m && method === "GET") {
+    const graph = data.getProjectGraph(m[1]);
+    if (!graph) return json(res, 404, { ok: false, error: "项目不存在" });
+    return json(res, 200, { ok: true, data: graph });
+  }
+
+  // 任务：view=tree 任务树（任务 tab 数据接口）
+  m = p.match(/^\/projects\/([^/]+)\/tasks$/);
+  if (m && method === "GET") {
+    if (q.view === "tree") {
+      const tree = data.getProjectTaskTree(m[1]);
+      if (!tree) return json(res, 404, { ok: false, error: "项目不存在" });
+      return json(res, 200, { ok: true, data: tree });
+    }
+    return json(res, 200, { ok: true, data: data.listTasks(m[1], { status: q.status || "all", assignee: q.assignee || "", keyword: q.keyword || "", dateRange: q.dateRange || "" }) });
+  }
+  if (m && method === "POST") {
+    const task = data.createTask(m[1], body);
+    return json(res, 200, { ok: true, data: task });
+  }
+
+  // 备注列表（备注 tab 数据接口）
+  m = p.match(/^\/projects\/([^/]+)\/notes$/);
+  if (m && method === "GET") {
+    const overview = data.getProjectOverview(m[1]);
+    if (!overview) return json(res, 404, { ok: false, error: "项目不存在" });
+    return json(res, 200, { ok: true, data: data.listNotes(m[1]) });
+  }
+  if (m && method === "POST") {
+    const note = data.createNote(m[1], body);
+    return json(res, 200, { ok: true, data: note });
+  }
+
+  // 项目详情（V3.6.0 瘦身：只给基础信息 + 客户，各分类数据由独立接口提供）
   m = p.match(/^\/projects\/([^/]+)$/);
   if (m && method === "GET") {
-    const project = data.getProject(m[1]);
-    if (!project) return json(res, 404, { ok: false, error: "项目不存在" });
-    // 与真实路由一致：详情一并返回关联客户（customers 展示 + customerIds 绑定）
-    const customers = data.listProjectCustomers(project.id);
-    return json(res, 200, { ok: true, data: { ...project, customers, customerIds: customers.map((x) => x.id) } });
+    const overview = data.getProjectOverview(m[1]);
+    if (!overview) return json(res, 404, { ok: false, error: "项目不存在" });
+    // 与真实路由一致：详情只返回项目基础信息 + 客户（stats 随详情带回，不再带各分支数据）
+    const customers = data.listProjectCustomers(overview.id);
+    return json(res, 200, { ok: true, data: { ...overview, customers, customerIds: customers.map((x) => x.id) } });
   }
   if (m && method === "PUT") {
     const proj = data.updateProject(m[1], body);

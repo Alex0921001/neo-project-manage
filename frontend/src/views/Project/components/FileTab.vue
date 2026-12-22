@@ -190,11 +190,27 @@ import FormDialog from "../../../components/FormDialog.vue";
 
 const props = defineProps({
   projectId: String,
-  files: { type: Array, default: () => [] },
-  folders: { type: Array, default: () => [] },
  sortMode: { type: String, default: "default" }, // 文件排序：default / name / type
 });
 const emit = defineEmits(["changed", "confirm-ask"]);
+
+// 文件/文件夹数据自取（项目详情接口已瘦身，不再从父级 props 传入）
+const files = ref([]);
+const folders = ref([]);
+async function loadFiles() {
+  if (!props.projectId) return;
+  const [fr, dr] = await Promise.all([
+    listFiles(props.projectId, {}, { silent: true }),
+    listFolders(props.projectId, {}, { silent: true }),
+  ]);
+  if (fr?.ok) files.value = fr.data || [];
+  if (dr?.ok) folders.value = dr.data || [];
+}
+async function reload() {
+  await loadFiles();
+  emit("changed"); // 通知父级刷新统计计数（不重拉项目详情）
+}
+watch(() => props.projectId, (id) => { if (id) loadFiles(); }, { immediate: true });
 
 // ===== 视图状态 =====
 const search = ref("");
@@ -258,14 +274,14 @@ function endResize() {
 /** 文件夹 id → 直接文件数（只统计自己夹内文件，不含子孙夹）+ 根目录 = 未归类文件数 */
 const folderFileCounts = computed(() => {
   const counts = {};
-  for (const f of props.files || []) {
+  for (const f of files.value || []) {
     if (f.folderId) counts[f.folderId] = (counts[f.folderId] || 0) + 1;
   }
-  counts.total = (props.files || []).filter((f) => !f.folderId).length;
+  counts.total = (files.value || []).filter((f) => !f.folderId).length;
   return counts;
 });
 /* 文件夹数据加载完成后校验持久化的文件夹仍存在（被删则回根目录） */
-watch(() => props.folders, (nodes) => {
+watch(() => folders.value, (nodes) => {
   if (!nodes.length || selectedFolder.value === "root") return;
   const found = (() => {
     const walk = (list) => list.some((n) => n.id === selectedFolder.value || walk(n.children || []));
@@ -298,7 +314,7 @@ const folderMap = computed(() => {
       walk(n.children);
     }
   };
-  walk(props.folders);
+  walk(folders.value);
   return map;
 });
 
@@ -309,7 +325,7 @@ function folderNameOf(id) {
 /** 当前视图下应显示的文件（搜索时全局匹配，忽略文件夹过滤）
  * 排序：default=后端原有顺序；name=名称排序；type=类型排序（同类型内按名称） */
 const visibleFiles = computed(() => {
-  let list = props.files;
+  let list = files.value;
   const kw = search.value.trim().toLowerCase();
   if (kw) {
     list = list.filter((f) => (f.name || "").toLowerCase().includes(kw));
@@ -585,7 +601,7 @@ function siblingNames(parentId) {
       walk(n.children);
     }
   };
-  walk(props.folders);
+  walk(folders.value);
   return names;
 }
 
@@ -663,13 +679,13 @@ async function commitEdit() {
     }
     return false;
   };
-  findP(props.folders, id, "");
+  findP(folders.value, id, "");
   const names = siblingNames(parentId);
   names.delete(name); // 排除自身旧名
   if (names.has(val)) { toast(`同级已存在「${val}」，不能重名`, "error"); return; }
   cancelEdit();
   const res = await updateFolder(props.projectId, id, { name: val }, { silent: true });
-  if (res?.ok) { emit("changed"); }
+  if (res?.ok) { reload(); }
   else toast(res?.error || "保存失败", "error");
 }
 
@@ -683,7 +699,7 @@ async function commitNew() {
   if (siblingNames(pid).has(val)) { toast(`同级已存在「${val}」，不能重名`, "error"); return; }
   cancelNew();
   const res = await createFolder(props.projectId, { name: val, parentId: pid }, { silent: true });
-  if (res?.ok) { emit("changed"); }
+  if (res?.ok) { reload(); }
   else toast(res?.error || "创建失败", "error");
 }
 
@@ -731,8 +747,8 @@ function countFolderFiles(folderId) {
   const collectFolderIds = (n) => {
     for (const c of n.children || []) { ids.push(c.id); collectFolderIds(c); }
   };
-  walk(props.folders);
-  return props.files.filter((f) => f.folderId && ids.includes(f.folderId)).length;
+  walk(folders.value);
+  return files.value.filter((f) => f.folderId && ids.includes(f.folderId)).length;
 }
 
 // ===== 文件夹拖拽（只能拖到文件夹/根目录成为其子级；文件拖拽保留） =====
@@ -759,13 +775,13 @@ async function moveDragFolderTo(targetId) {
   const tid = String(targetId ?? "");
   if (id === tid) { toast("不能移动到自身", "error"); return; }
   // 防环：targetId 的祖先链若包含源 id（源是 target 的祖先），则源不能成为 target 的子级
-  const chain = ancestorsOf(props.folders, tid);
+  const chain = ancestorsOf(folders.value, tid);
   if (chain && chain.includes(id)) { toast("不能移动到自己的子文件夹中", "error"); return; }
   // 拖到当前父级 = 无意义操作，直接忽略（不发请求）
-  const curParent = parentIdOf(props.folders, id);
+  const curParent = parentIdOf(folders.value, id);
   if (tid === (curParent || "")) return;
   const res = await updateFolder(props.projectId, id, { parentId: tid }, { silent: true });
-  if (res?.ok) { emit("changed"); }
+  if (res?.ok) { reload(); }
   else toast(res?.error || "移动失败", "error");
 }
 
@@ -848,7 +864,7 @@ async function confirmAdd() {
     toast(okCount === results.length ? `已添加 ${okCount} 个文件` : `已添加 ${okCount}/${results.length} 个文件`, okCount === results.length ? "success" : "warn");
     dialogShow.value = false;
     pending.value = [];
-    emit("changed");
+    reload();
   } else {
     toast(results[0]?.error || "添加失败", "error");
   }
@@ -873,7 +889,7 @@ function menuTargetFiles() {
   const f = menu.value.file;
   if (!f) return [];
   if (selected.value.includes(f.id) && selected.value.length > 1) {
-    return selected.value.map((id) => props.files.find((x) => x.id === id)).filter(Boolean);
+    return selected.value.map((id) => files.value.find((x) => x.id === id)).filter(Boolean);
   }
   return [f];
 }
@@ -966,7 +982,7 @@ async function registerDroppedFiles(files) {
     list.map((f) => registerFile(props.projectId, { path: f?.path || "", folderId }, { silent: true }))
   );
   const okCount = results.filter((r) => r?.ok).length;
-  if (okCount) emit("changed"); // 成功静默；失败也静默（拖入路径不可用，不打扰）
+  if (okCount) reload(); // 成功静默；失败也静默（拖入路径不可用，不打扰）
 }
 
 // ===== 拖拽移动 =====
@@ -985,7 +1001,7 @@ async function moveDragFilesTo(target) {
   const ok = results.filter((r) => r?.ok).length;
   if (ok) {
     // 移动成功静默（与文件夹操作一致：成功不提示，失败才提示）
-    emit("changed");
+    reload();
   } else {
     toast("移动失败", "error");
   }
@@ -1070,7 +1086,7 @@ onMounted(() => {
   document.addEventListener("mouseup", onGridMouseUp);
   document.addEventListener("mousemove", onDocMouseMove);
   window.addEventListener("dragend", onGlobalDragEnd);
-  applyExpandState(props.folders);
+  applyExpandState(folders.value);
 });
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown);
@@ -1082,9 +1098,9 @@ onBeforeUnmount(() => {
 });
 
 // folders 数据更新后：重算展开集合（折叠集合持久化 + 高亮文件夹父链强制展开）
-watch(() => props.folders, (nodes) => applyExpandState(nodes));
+watch(() => folders.value, (nodes) => applyExpandState(nodes));
 
-defineExpose({ openAdd, pickFile, setSearch });
+defineExpose({ openAdd, pickFile, setSearch, reload });
 
 /** tab 栏搜索框联动（index.vue watch fileSearch 调用） */
 function setSearch(v) {

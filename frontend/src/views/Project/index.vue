@@ -16,7 +16,7 @@
 
     <!-- 主区：详情卡（单列，无日历） -->
     <div class="detail-main">
-      <ProjectMeta :project="p" :set-label="currentSetLabel" @edit="showEditModal = true" @back="$emit('back')" @delete="onDeleteProject" @change-status="changeStatus" @archive="onArchiveProject" @unarchive="onUnarchiveProject" @search="searchShow = true" @open-customer="openCustomerDetail" />
+      <ProjectMeta :project="p" :set-label="currentSetLabel" @edit="showEditModal = true" @back="$emit('back')" @delete="onDeleteProject" @change-status="changeStatus" @archive="onArchiveProject" @unarchive="onUnarchiveProject" @search="searchShow = true" @open-customer="openCustomerDetail" @graph="graphShow = true" />
     </div>
 
     <!-- 项目概览已移除（V3.5.0）：ProjectOverview 组件源码保留，不再渲染 -->
@@ -186,34 +186,30 @@
           v-if="tab === 'tasks'"
           ref="taskTabRef"
           :project-id="p?.id || ''"
-          :tasks="filteredTasks"
-          :files="p?.files || []"
           :members="p?.members || []"
           :plan-start="p?.planStart || ''"
           :plan-end="p?.planEnd || ''"
           :search-query="taskSearch"
           :expand-all="expandAll"
           :sort-mode="taskSort"
-          @changed="loadProject"
+          @changed="onTabChanged"
+          @ready="onTabReady('tasks')"
           @confirm-ask="onConfirm"
         />
         <FileTab
           v-if="tab === 'files'"
           ref="fileTabRef"
           :project-id="p?.id || ''"
-          :files="p?.files || []"
-          :folders="p?.folders || []"
           :sort-mode="fileSort"
-          @changed="loadProject"
+          @changed="onTabChanged"
           @confirm-ask="onConfirm"
         />
         <NoteTab
           v-if="tab === 'notes'"
           ref="noteTabRef"
           :project-id="p?.id || ''"
-          :notes="p?.notes || []"
           :search-query="noteSearch"
-          @changed="loadProject"
+          @changed="onTabChanged"
           @confirm-ask="onConfirm"
         />
         <AuditTab
@@ -233,7 +229,8 @@
           :search-query="planSearch"
           :status-query="planStatus"
           :sort-query="planSort"
-          @changed="loadProject"
+          @changed="onTabChanged"
+          @ready="onTabReady('plans')"
           @jump-task="onTabCalendarSelectTask"
           @compare-count="compareCount = $event"
         />
@@ -245,7 +242,8 @@
           :search-query="requirementSearch"
           :status-query="requirementStatus"
           :sort-query="requirementSort"
-          @changed="loadProject"
+          @changed="onTabChanged"
+          @ready="onTabReady('requirements')"
         />
         <!-- 验证 tab：验证卡列表 + 详情弹窗 -->
         <VerificationTab
@@ -255,7 +253,8 @@
           :search-query="verificationSearch"
           :plan-filter="verificationFilters.planIds"
           :task-filter="verificationFilters.taskIds"
-          @changed="loadProject"
+          @changed="onTabChanged"
+          @ready="onTabReady('verification')"
         />
       </div>
     </section>
@@ -280,8 +279,7 @@
     <AnnotationManagerModal
       v-model="annotManageShow"
       :project-id="p?.id || ''"
-      :tasks="p?.tasks || []"
-      @changed="loadProject"
+      @changed="onAnnotationChanged"
     />
 
     <!-- 项目日历弹窗（tab 栏「前往日历 >」打开，单项目任务日历） -->
@@ -296,12 +294,21 @@
 
     <!-- V2.3 R2：项目内全文搜索弹窗 -->
     <SearchPanel v-model="searchShow" :project-id="p?.id || ''" title="项目内搜索" />
+
+    <!-- 导图预览（全屏画布盖层，异步加载 @vue-flow/core） -->
+    <ProjectGraphPreview
+      v-if="graphShow && p?.id"
+      :project-id="p.id"
+      @close="graphShow = false"
+      @jump="onGraphJump"
+      @changed="loadStats"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, reactive, onMounted, onUnmounted, toRefs } from "vue";
-import { getProject, updateProject, deleteProject } from "../../api/modules/project.js";
+import { ref, computed, watch, nextTick, reactive, onMounted, onUnmounted, toRefs, defineAsyncComponent } from "vue";
+import { getProject, getProjectStats, updateProject, deleteProject } from "../../api/modules/project.js";
 import { listProjectSets } from "../../api/modules/projectSet.js";
 import { deleteTask } from "../../api/modules/task.js";
 import { deleteFile, deleteFolder } from "../../api/modules/file.js";
@@ -325,6 +332,8 @@ import AnnotationManagerModal from "./components/AnnotationManagerModal.vue";
 import CalendarModal from "../../components/CalendarModal.vue";
 import draggable from "vuedraggable";
 import TabConfigModal from "./components/TabConfigModal.vue";
+// 导图预览：@vue-flow/core 体积较大，异步组件拆独立 chunk（只在打开时加载）
+const ProjectGraphPreview = defineAsyncComponent(() => import("./components/ProjectGraphPreview.vue"));
 
 const props = defineProps({ projectId: String });
 const emit = defineEmits(["back", "open-project"]);
@@ -332,6 +341,12 @@ const emit = defineEmits(["back", "open-project"]);
 // 项目客户明细弹窗
 const customerDetailShow = ref(false);
 const activeCustomer = ref(null);
+// 导图预览盖层显隐
+const graphShow = ref(false);
+function onGraphJump(payload) {
+  graphShow.value = false;
+  setTimeout(() => handleJump(payload), 0);
+}
 function openCustomerDetail(customer) {
   activeCustomer.value = customer;
   customerDetailShow.value = true;
@@ -370,15 +385,31 @@ const tab = ref(localStorage.getItem(tabKey) || "tasks");
  */
 function onTabClick(key) {
   if (key === tab.value) {
-    loadProject();
+    loadStats();
+    reloadCurrentTab();
   } else {
     tab.value = key;
   }
 }
 
+/** 当前 tab 数据刷新（点击当前 tab / 删除成功后刷新本 tab，不重拉项目详情） */
+function reloadCurrentTab() {
+  if (tab.value === "tasks") taskTabRef.value?.reload?.();
+  else if (tab.value === "files") fileTabRef.value?.reload?.();
+  else if (tab.value === "notes") noteTabRef.value?.reload?.();
+  else if (tab.value === "plans") planTabRef.value?.load?.();
+  else if (tab.value === "requirements") requirementTabRef.value?.load?.();
+  else if (tab.value === "verification") verificationTabRef.value?.reload?.();
+  else if (tab.value === "audit") auditTabRef.value?.refresh?.();
+}
+
 watch(tab, (v) => {
   try { localStorage.setItem(tabKey, v); } catch {}
-  // 各 tab 均为 v-if 按需渲染：切回时组件重建，内部 watch(projectId, immediate) 自动拉取最新数据
+  // 切 tab：各 tab 数据由组件自己按需拉取（v-if 重建，加载完成后 emit ready），重置跳转就绪标记
+  tabReady.tasks = false;
+  tabReady.plans = false;
+  tabReady.requirements = false;
+  tabReady.verification = false;
 });
 
 // tab 定义：默认顺序即用户指定顺序 任务》需求》方案》验证》备注》文件》审计
@@ -536,54 +567,85 @@ watch([barCompact, barMini], () => nextTick(updateTabScrollState));
 // ===== 项目内搜索 + 跳转消费 =====
 const searchShow = ref(false);
 
-/**
- * 搜索结果/消息跳转（本项目内）：切 tab + 定位/打开详情
- * type: task | annotation | plan | requirement | note | file
- */
-function handleJump({ type, refId }) {
-  if (!type || !refId) return;
+// 跳转类型 → 目标 tab（comment 视 refId 前缀而定）
+function jumpTabOf(type, refId) {
+  if (type === "task" || type === "annotation") return "tasks";
+  if (type === "plan") return "plans";
+  if (type === "requirement") return "requirements";
+  if (type === "note") return "notes";
+  if (type === "file") return "files";
+  if (type === "verification" || type === "verification_item" || type === "verification_category") return "verification";
+  if (type === "comment") {
+    const sep = String(refId).indexOf("|");
+    const tt = sep > 0 ? String(refId).slice(0, sep) : "";
+    if (tt === "plan") return "plans";
+    if (tt === "requirement") return "requirements";
+  }
+  return null;
+}
+
+// 跳转标记暂存：等目标 tab 数据加载完成（emit ready）后再消费定位
+const pendingJump = ref(null); // { type, refId }
+const tabReady = reactive({ tasks: false, plans: false, requirements: false, verification: false });
+
+/** 执行定位（目标 tab 数据就绪后调用） */
+function performJump({ type, refId }) {
   if (type === "task") {
-    tab.value = "tasks";
-    nextTick(() => taskTabRef.value?.scrollToTaskById?.(refId));
+    taskTabRef.value?.scrollToTaskById?.(refId);
   } else if (type === "annotation") {
-    tab.value = "tasks";
-    nextTick(() => taskTabRef.value?.scrollToAnnotationById?.(refId));
+    taskTabRef.value?.scrollToAnnotationById?.(refId);
   } else if (type === "plan") {
-    tab.value = "plans";
-    nextTick(() => planTabRef.value?.openDetailById?.(refId));
+    planTabRef.value?.openDetailById?.(refId);
   } else if (type === "requirement") {
-    tab.value = "requirements";
-    nextTick(() => requirementTabRef.value?.openDetailById?.(refId));
+    requirementTabRef.value?.openDetailById?.(refId);
   } else if (type === "note") {
-    // 备注现在是独立的「备注」tab（概览折叠面板已移除）
-    tab.value = "notes";
     toast("已打开备注列表");
-  } else if (type === "file") {
-    tab.value = "files";
-  } else if (type === "verification") {
-    tab.value = "verification";
-    nextTick(() => verificationTabRef.value?.openDetailById?.(refId));
-  } else if (type === "verification_item") {
-    // FTS ref_id = 所属验证卡 id
-    tab.value = "verification";
-    nextTick(() => verificationTabRef.value?.openDetailById?.(refId));
+  } else if (type === "verification" || type === "verification_item") {
+    verificationTabRef.value?.openDetailById?.(refId);
   } else if (type === "verification_category") {
-    // ref_id = 分类名：打开验证 tab（不定位具体卡片）
-    tab.value = "verification";
     toast(`命中的是验证分组「${refId}」，已打开验证列表`);
   } else if (type === "comment") {
     // FTS ref_id = target_type|target_id：定位到所属方案/需求详情
     const sep = String(refId).indexOf("|");
-    const tt = sep > 0 ? refId.slice(0, sep) : "";
-    const tid = sep > 0 ? refId.slice(sep + 1) : "";
-    if (tt === "plan") {
-      tab.value = "plans";
-      nextTick(() => planTabRef.value?.openDetailById?.(tid));
-    } else if (tt === "requirement") {
-      tab.value = "requirements";
-      nextTick(() => requirementTabRef.value?.openDetailById?.(tid));
-    }
+    const tt = sep > 0 ? String(refId).slice(0, sep) : "";
+    const tid = sep > 0 ? String(refId).slice(sep + 1) : "";
+    if (tt === "plan") planTabRef.value?.openDetailById?.(tid);
+    else if (tt === "requirement") requirementTabRef.value?.openDetailById?.(tid);
   }
+}
+
+/** 尝试消费暂存的跳转标记：目标 tab 数据就绪后才执行定位 */
+function tryConsumeJump() {
+  const j = pendingJump.value;
+  if (!j) return;
+  const target = jumpTabOf(j.type, j.refId);
+  if (!target || tab.value !== target) return;
+  if (target === "notes" || target === "files") {
+    pendingJump.value = null;
+    performJump(j);
+    return;
+  }
+  if (!tabReady[target]) return; // 等目标 tab 首次数据加载完成（emit ready）
+  pendingJump.value = null;
+  performJump(j);
+}
+
+/** 各 tab 数据加载完成（emit ready） */
+function onTabReady(key) {
+  if (key in tabReady) tabReady[key] = true;
+  nextTick(() => tryConsumeJump());
+}
+
+/**
+ * 搜索结果/消息跳转（本项目内）：记下跳转标记 + 切 tab；定位动作等目标 tab 数据就绪后执行
+ */
+function handleJump({ type, refId }) {
+  if (!type || !refId) return;
+  const target = jumpTabOf(type, refId);
+  if (!target) return;
+  pendingJump.value = { type, refId };
+  if (tab.value !== target) tab.value = target;
+  nextTick(() => tryConsumeJump());
 }
 
 /** 全局/消息面板跳转事件：目标项目即本项目时直接处理（App 负责跨项目切换） */
@@ -702,26 +764,37 @@ function onAuditActionsReady(actions) {
   }
 }
 
-const filteredTasks = computed(() => {
-  return p.value?.tasks || [];
-});
-
 // ===== Load =====
 async function loadProject() {
   if (!props.projectId) return;
   const res = await getProject(props.projectId);
   if (!res?.ok) { toast("项目不存在", "error"); emit("back"); return; }
   p.value = res.data;
-  // 消费日历跳转标记：切到任务 tab 并滚动定位到目标任务
+  // 消费日历跳转标记：切到任务 tab 并在任务数据就绪后定位目标任务
   let scrollId = null;
   try { scrollId = sessionStorage.getItem("neo-pm-scroll-task"); sessionStorage.removeItem("neo-pm-scroll-task"); } catch { /* ignore */ }
-  if (scrollId) {
-    if (tab.value !== "tasks") tab.value = "tasks";
-    nextTick(() => taskTabRef.value?.scrollToTaskById?.(scrollId));
-  }
+  if (scrollId) handleJump({ type: "task", refId: scrollId });
  // 消费跨页搜索/消息跳转标记（数据就绪后定位，避免与加载竞态）
   const j = consumeJumpMark();
   if (j && j.projectId === props.projectId) handleJump(j);
+}
+
+/** 仅刷新统计计数（详情接口瘦身后的轻量接口，tab 内变更后调它） */
+async function loadStats() {
+  if (!props.projectId) return;
+  const res = await getProjectStats(props.projectId, { silent: true });
+  if (res?.ok && p.value) p.value = { ...p.value, stats: res.data };
+}
+
+/** tab 内数据变更：只刷新统计计数（本 tab 自己 reload，不再整包重拉项目详情） */
+function onTabChanged() {
+  loadStats();
+}
+
+/** 批注管理弹窗内变更：刷新任务 tab（批注数） + 统计 */
+function onAnnotationChanged() {
+  taskTabRef.value?.reload?.();
+  loadStats();
 }
 async function loadSets() {
   const res = await listProjectSets();
@@ -762,8 +835,7 @@ watch(tab, (v) => {
 function onTabCalendarSelectTask(payload) {
   const taskId = typeof payload === "string" ? payload : payload?.taskId;
   if (!taskId) return;
-  tab.value = "tasks";
-  nextTick(() => taskTabRef.value?.scrollToTaskById?.(taskId));
+  handleJump({ type: "task", refId: taskId });
 }
 
 // ===== Archive / Unarchive（与首页右键归档同一数据调用：update_project 的 archived 参数） =====
@@ -785,14 +857,15 @@ async function onUnarchiveProject() {
 // ===== Delete Project =====
 function onDeleteProject() {
   if (!p.value) return;
-  const taskCount = p.value.taskCount ?? (p.value.tasks || []).length;
-  const incompleteCount = p.value.incompleteTaskCount ?? taskCount;
+  const stats = p.value.stats || {};
+  const taskCount = stats.taskCount ?? 0;
+  const incompleteCount = stats.incompleteTaskCount ?? taskCount;
   const doneCount = taskCount - incompleteCount;
   if (doneCount > 0) {
     toast(`项目「${p.value.name}」下还有 ${doneCount} 个已完成任务，无法删除`, "error");
     return;
   }
-  const fileCount = p.value.fileCount ?? (p.value.files || []).length;
+  const fileCount = stats.fileCount ?? 0;
   const msgParts = [];
   if (incompleteCount > 0) msgParts.push(`${incompleteCount} 个未完成任务`);
   if (fileCount > 0) msgParts.push(`${fileCount} 个文件`);
@@ -841,10 +914,18 @@ async function onConfirm(e) {
     res = await updateProject(payload, { archived: true }, { silent: true });
   }
   if (res?.ok) {
-    if (action === "archive-project") toast("已归档");
- else if (action !== "delete-folder") toast("已删除"); // 文件夹删除成功静默（精修）
+    if (action === "archive-project") {
+      toast("已归档");
+      loadProject();
+      return;
+    }
+    if (action !== "delete-folder") toast("已删除"); // 文件夹删除成功静默（精修）
     if (action === "delete-project") { emit("back"); return; }
-    loadProject();
+    // 删除后只刷新对应 tab + 统计计数（不重拉项目详情）
+    if (action === "delete-task") taskTabRef.value?.reload?.();
+    else if (action === "delete-file" || action === "delete-folder") fileTabRef.value?.reload?.();
+    else if (action === "delete-note") noteTabRef.value?.reload?.();
+    loadStats();
   }
   else if (res) toast(res.error || "删除失败", "error");  // 重复 toast 被 toast.js 内容去重
 }

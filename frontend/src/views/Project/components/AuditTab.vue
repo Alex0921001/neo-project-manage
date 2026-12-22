@@ -55,6 +55,11 @@
 <script setup>
 import { ref, computed, watch } from "vue";
 import { listAuditLogs } from "../../../api/modules/system.js";
+import { getProjectTaskTree } from "../../../api/modules/task.js";
+import { listFiles, listFolders } from "../../../api/modules/file.js";
+import { listNotes } from "../../../api/modules/note.js";
+import { listPlans } from "../../../api/modules/plan.js";
+import { listRequirements } from "../../../api/modules/requirement.js";
 
 const props = defineProps({
   projectId: String,
@@ -65,6 +70,28 @@ const props = defineProps({
   dateTo: { type: String, default: "" },
 });
 const emit = defineEmits(["actions-ready"]); // 行为下拉选项上报（后端返回项目全部行为去重）
+
+// 目标名反查数据（项目详情接口已瘦身，审计 tab 自行按需拉取）
+const lookups = ref({ tasks: [], files: [], folders: [], notes: [], plans: [], requirements: [] });
+async function loadLookups() {
+  if (!props.projectId) return;
+  const [tr, fr, dr, nr, pr, rr] = await Promise.all([
+    getProjectTaskTree(props.projectId, { silent: true }),
+    listFiles(props.projectId, {}, { silent: true }),
+    listFolders(props.projectId, {}, { silent: true }),
+    listNotes(props.projectId, { silent: true }),
+    listPlans(props.projectId, { limit: 100 }, { silent: true }),
+    listRequirements(props.projectId, { limit: 100 }, { silent: true }),
+  ]);
+  lookups.value = {
+    tasks: tr?.ok ? tr.data || [] : [],
+    files: fr?.ok ? fr.data || [] : [],
+    folders: dr?.ok ? dr.data || [] : [],
+    notes: nr?.ok ? nr.data || [] : [],
+    plans: pr?.ok ? pr.data?.items || [] : [],
+    requirements: rr?.ok ? rr.data?.items || [] : [],
+  };
+}
 
 const PAGE_SIZE = 10; // 每页 10 条
 const logs = ref([]);
@@ -261,12 +288,11 @@ function planIdFromLog(log) {
 
 /** 从项目详情反查目标名（变更字段不含 name/title/content 时的兜底，如只改状态/优先级） */
 function lookupName(log) {
-  const p = props.project;
-  if (!p) return "";
-  if (log.targetType === "project") return p.name || "";
-  if (log.targetType === "task") return findTask(p.tasks, log.targetId)?.name || "";
+  const lk = lookups.value;
+  if (log.targetType === "project") return props.project?.name || "";
+  if (log.targetType === "task") return findTask(lk.tasks, log.targetId)?.name || "";
   if (log.targetType === "annotation") {
-    const stack = [...(p.tasks || [])];
+    const stack = [...(lk.tasks || [])];
     while (stack.length) {
       const t = stack.pop();
       const hit = (t.annotations || []).find((a) => a.id === log.targetId);
@@ -275,16 +301,15 @@ function lookupName(log) {
     }
     return "";
   }
-  if (log.targetType === "file") return (p.files || []).find((f) => f.id === log.targetId)?.name || "";
-  if (log.targetType === "note") return (p.notes || []).find((n) => n.id === log.targetId)?.content || "";
- // 补审：folder/plan/requirement 从项目详情反查；member 为全局成员无项目归属，名称已在变更字段由 extractName 提取；plan_comment 关联 plan 兜底
-  if (log.targetType === "folder") return findFolder(p.folders, log.targetId)?.name || "";
-  if (log.targetType === "plan") return (p.plans || []).find((pl) => pl.id === log.targetId)?.title || "";
-  if (log.targetType === "requirement") return (p.requirements || []).find((r) => r.id === log.targetId)?.name || "";
+  if (log.targetType === "file") return (lk.files || []).find((f) => f.id === log.targetId)?.name || "";
+  if (log.targetType === "note") return (lk.notes || []).find((n) => n.id === log.targetId)?.content || "";
+  if (log.targetType === "folder") return findFolder(lk.folders, log.targetId)?.name || "";
+  if (log.targetType === "plan") return (lk.plans || []).find((pl) => pl.id === log.targetId)?.title || "";
+  if (log.targetType === "requirement") return (lk.requirements || []).find((r) => r.id === log.targetId)?.name || "";
   if (log.targetType === "member") return "";
   if (log.targetType === "plan_comment") {
     const planId = planIdFromLog(log);
-    return planId ? (p.plans || []).find((pl) => pl.id === planId)?.title || "" : "";
+    return planId ? (lk.plans || []).find((pl) => pl.id === planId)?.title || "" : "";
   }
   return "";
 }
@@ -333,7 +358,7 @@ function goPage(p) {
   loadPage(p);
 }
 
-watch(() => props.projectId, () => loadPage(1), { immediate: true });
+watch(() => props.projectId, () => { loadPage(1); loadLookups(); }, { immediate: true });
 defineExpose({ refresh: () => loadPage(1) });
 </script>
 

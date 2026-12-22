@@ -93,8 +93,7 @@
       </div>
     </div>
     <div v-if="expanded" class="task-card-body">
-      <div v-if="task.description" class="task-desc rich-view" v-html="highlightRichText(formatDescription(task.description), searchQuery)" @click="onRichClick"></div>
-      <div v-else class="task-desc task-desc-empty">暂无描述</div>
+      <div v-if="descHtml" class="task-desc rich-view" v-html="highlightRichText(descHtml, searchQuery)" @click="onRichClick"></div>
       <teleport to="body">
         <el-image-viewer v-if="viewerVisible" :url-list="[viewerSrc]" @close="viewerVisible = false" />
       </teleport>
@@ -197,7 +196,7 @@
 import { ref, computed, watch, inject } from "vue";
 import { reorderSubtasks, moveTask } from "../../../api/modules/task.js";
 import { openFile as openFileApi } from "../../../api/modules/file.js";
-import { formatDescription } from "../../../utils/text.js";
+import { formatDescription, normalizeRichText } from "../../../utils/text.js";
 import { useRichImagePreview } from "../../../utils/richImagePreview.js";
 import { highlight, highlightRichText } from "../../../utils/highlight.js";
 import draggable from "vuedraggable";
@@ -295,6 +294,8 @@ const childrenDraggable = computed(() => props.depth < 2 && !props.dragDisabled)
 const selfDraggable = computed(() => props.depth < 3 && !props.dragDisabled);
 // 子任务列表的 handle 选择器：只认直接子级卡片的把手，避免拖动时误擒获祖先卡片
 const childHandleClass = computed(() => `.drag-handle-d${props.depth + 1}`);
+// 任务描述：空内容（含只有空标签的富文本）不渲染描述色块
+const descHtml = computed(() => normalizeRichText(formatDescription(props.task?.description || "")));
 
 const annotList = computed(() => props.task.annotations || []);
 const annotTotal = computed(() => annotList.value.length);
@@ -667,12 +668,6 @@ defineExpose({
   border-left: 3px solid var(--accent-warm);
   border-radius: 0 4px 4px 0;
   word-break: break-word;
-}
-.task-desc-empty {
-  color: var(--text-tertiary);
-  font-style: italic;
-  background: oklch(0.95 0.10 90 / 0.45);  /* v1.3.1：无描述也染色，未完成为黄色 */
-  border-left-color: var(--accent-warm);
 }
 
 /* 成员 + 起止日期 */

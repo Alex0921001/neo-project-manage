@@ -13,3 +13,7 @@ export function updateNote(projectId, id, data, opts = {}) {
 export function deleteNote(projectId, id, opts = {}) {
   return http.delete(`api/projects/${projectId}/notes/${id}`, opts);
 }
+
+export function listNotes(projectId, opts = {}) {
+  return http.get(`api/projects/${projectId}/notes`, opts);
+}

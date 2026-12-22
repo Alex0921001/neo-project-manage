@@ -309,7 +309,7 @@ const props = defineProps({
   planFilter: { type: Array, default: () => [] },
   taskFilter: { type: Array, default: () => [] },
 });
-const emit = defineEmits(["changed"]);
+const emit = defineEmits(["changed", "ready"]);
 
 // ===== 卡片列表 =====
 const items = ref([]);
@@ -346,6 +346,7 @@ async function load() {
   total.value = res.data.total || 0;
   // 当前页超出总页数（删除后）回退一页
   if (!items.value.length && page.value > 1) { page.value = Math.max(1, Math.ceil(total.value / pageSize)); }
+  emit("ready");
 }
 watch(() => [props.projectId, props.searchQuery, props.planFilter, props.taskFilter], () => { page.value = 1; load(); }, { immediate: true });
 watch(page, load);

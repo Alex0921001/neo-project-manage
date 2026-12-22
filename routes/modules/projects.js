@@ -20,7 +20,8 @@ export function registerProjectsRoutes(app, data) {
 
   app.get("/api/projects/:id", (c) => {
     try {
-      const project = data.getProject(c.req.param("id"));
+      // slim overview: project fields + stats only (tab data goes through dedicated endpoints)
+      const project = data.getProjectOverview(c.req.param("id"));
       if (!project) return c.json({ ok: false, error: "项目不存在" }, 404);
       // 关联客户随详情一并返回：表单编辑时需要回显已选客户，
       // 只给 customerIds 供多选绑定，customers 给展示用
@@ -33,6 +34,28 @@ export function registerProjectsRoutes(app, data) {
   });
 
  // S12：项目总结（与 summarize-project 工具同源，数据来自 data.summarizeProject）
+  // project stats (lightweight): refresh counters after tab data changes
+  app.get("/api/projects/:id/stats", (c) => {
+    try {
+      const overview = data.getProjectOverview(c.req.param("id"));
+      if (!overview) return c.json({ ok: false, error: "项目不存在" }, 404);
+      return c.json({ ok: true, data: overview.stats });
+    } catch (e) {
+      return c.json({ ok: false, error: e.message }, 400);
+    }
+  });
+
+  // graph preview: aggregated minimal fields for the mind map canvas
+  app.get("/api/projects/:id/graph", (c) => {
+    try {
+      const graph = data.getProjectGraph(c.req.param("id"));
+      if (!graph) return c.json({ ok: false, error: "项目不存在" }, 404);
+      return c.json({ ok: true, data: graph });
+    } catch (e) {
+      return c.json({ ok: false, error: e.message }, 400);
+    }
+  });
+
   app.get("/api/projects/:id/summary", (c) => {
     try {
       const summary = data.summarizeProject(c.req.param("id"));
