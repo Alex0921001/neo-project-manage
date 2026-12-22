@@ -239,12 +239,15 @@ const emit = defineEmits([
   "changed",
 ]);
 
-// 展开状态：未点过一键展开/收起时按默认（未完成展开、已完成折叠）；
+// 展开状态：未点过一键展开/收起时按默认（仅未完成且有子任务的任务展开，其余折叠）；
 // 显式展开/收起（expandAll 为 true/false）时，初始化也直接跟随（后创建的嵌套卡片同样生效）
+function defaultExpanded() {
+  return !props.task.done && (props.task.subtasks?.length || 0) > 0;
+}
 const expanded = ref(
   props.expandAll !== null && props.expandAll !== undefined
     ? props.expandAll
-    : !props.task.done
+    : defaultExpanded()
 );
 const flashing = ref(false);
 
@@ -280,11 +283,11 @@ watch(
   { immediate: true }
 );
 
-// 搜索状态下强制展开（已完成任务默认折叠，搜索时看不到命中位置）
-// 清空搜索后恢复默认：未完成展开、已完成折叠
+// 搜索状态下强制展开（不展开看不到命中位置）
+// 清空搜索后恢复默认：仅未完成且有子任务的任务展开
 watch(() => props.searchQuery, (q) => {
   if (q && q.trim()) expanded.value = true;
-  else expanded.value = !props.task.done;
+  else expanded.value = defaultExpanded();
 });
 
 // 仅顶层卡片（depth 0）和子任务卡片（depth 1）渲染子任务 draggable；depth>=2 渲染后代用普通列表（嵌套过深不稳）
