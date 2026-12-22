@@ -161,6 +161,12 @@ const editor = useEditor({
   ],
   // 问题2：Ctrl+V 粘贴剪贴板图片 → 自动上传 + 插入
   editorProps: {
+    // Ctrl/⌘+Enter 留给外层提交（如客户备注 Ctrl+Enter 提交）：
+    // 不拦的话 Tiptap HardBreak 的 Mod-Enter 快捷键会把它当换行执行，选中图片时直接替成 <br>，提交内容变空
+    handleKeyDown(view, event) {
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") return true;
+      return false;
+    },
     handlePaste(view, event) {
       const items = event.clipboardData?.items;
       if (!items) return false;
