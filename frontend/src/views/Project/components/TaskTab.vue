@@ -1200,21 +1200,36 @@ defineExpose({ openAdd, scrollToTaskById, scrollToAnnotation, scrollToAnnotation
   gap: 10px;
 }
 
-/* 拖拽占位：收成一条细线，避免占位撑高把下方卡片顶走、导致指针离开子任务放置区 */
+/* 拖拽占位：紧凑条（30px）+ 文案，看得清落点，又不至于把下文顶出一整张卡的高度 */
 .task-ghost {
-  height: 10px !important;
+  height: 30px !important;
   min-height: 0 !important;
   padding: 0 !important;
   margin: 0 !important;
   overflow: hidden;
-  background: var(--bg-hover);
-  border: 1px dashed var(--status-doing-text);
-  border-radius: 4px;
+  background: var(--accent-warm-subtle);
+  border: 1.5px dashed var(--accent-warm);
+  border-radius: 6px;
   box-shadow: none;
   opacity: 1;
 }
 .task-ghost > * {
   display: none;
+}
+.task-ghost::after {
+  content: "放到这里";
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--accent-warm-hover);
+}
+/* 占位落进子任务列表内：文案说明松手后成为该任务的子任务 */
+:global(.subtask-list > .task-ghost::after) {
+  content: "放到这里（作为子任务）";
 }
 .task-chosen {
   cursor: grabbing;

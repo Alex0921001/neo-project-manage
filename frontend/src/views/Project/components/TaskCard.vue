@@ -903,20 +903,35 @@ defineExpose({
   content: none;
   display: none;
 }
-/* 拖拽占位：同样收成细线，避免占位撑高把下方子任务/放置区顶走 */
+/* 拖拽占位：同样紧凑条（30px）+ 文案，与顶层占位一致 */
 .subtask-ghost {
-  height: 10px !important;
+  height: 30px !important;
   min-height: 0 !important;
   margin-left: 0 !important;
   overflow: hidden;
-  background: var(--bg-hover);
-  border: 1px dashed var(--status-doing-text);
-  border-radius: 4px;
+  background: var(--accent-warm-subtle);
+  border: 1.5px dashed var(--accent-warm);
+  border-radius: 6px;
   box-shadow: none;
   opacity: 1;
 }
 .subtask-ghost > * {
   display: none;
+}
+.subtask-ghost::after {
+  content: "放到这里（作为子任务）";
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--accent-warm-hover);
+}
+/* 占位出现在顶层任务区：改回同级排序文案 */
+:global(.task-drag-area > .subtask-ghost::after) {
+  content: "放到这里";
 }
 
 /* 搜索关键字高亮：浅琥珀底 + 深琥珀字 */
