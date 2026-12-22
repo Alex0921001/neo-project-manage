@@ -14,9 +14,23 @@
       @cancel="dialogShow = false"
       @save="submitInline"
     >
-      <el-form-item label="名称" prop="name">
-          <el-input v-model="form.name" placeholder="任务名称" maxlength="50" show-word-limit />
-        </el-form-item>
+        <!-- 第一行：名称 + 父任务（可改上级，留空即顶层任务） -->
+        <div class="task-form-row">
+          <el-form-item label="名称" prop="name">
+            <el-input v-model="form.name" placeholder="任务名称" maxlength="50" show-word-limit />
+          </el-form-item>
+          <el-form-item label="父任务">
+            <el-select
+              v-model="form.parentTaskId"
+              clearable
+              filterable
+              placeholder="无（顶层任务）"
+              style="width: 100%"
+            >
+              <el-option v-for="o in parentOptions" :key="o.id" :label="o.label" :value="o.id" />
+            </el-select>
+          </el-form-item>
+        </div>
 
         <!-- 第二行：起止日期 + 成员 -->
         <div class="task-form-row">
@@ -110,7 +124,7 @@
     />
 
     <!-- 列表模式：左侧任务列表 + 右侧便利贴 -->
-    <div class="task-tab-layout" ref="layoutRef">
+    <div class="task-tab-layout" ref="layoutRef" :class="{ 'task-dragging': dragState.active }">
       <!-- 跨容器引导线 SVG：从选中任务/子任务指向便利贴面板 -->
       <svg
         class="connector-svg"
@@ -167,6 +181,7 @@
               :force-fallback="true"
               fallback-on-body
               fallback-tolerance="8"
+              @start="onDragStart"
               @end="onTopDragEnd"
             >
               <template #item="{ element: t }">
@@ -210,6 +225,7 @@
               :force-fallback="true"
               fallback-on-body
               fallback-tolerance="8"
+              @start="onDragStart"
               @end="onTopDragEnd"
             >
               <template #item="{ element: t }">
@@ -251,7 +267,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted, provide } from "vue";
 import draggable from "vuedraggable";
 import { listPlans } from "../../../api/modules/plan.js";
 import { listTasks, createTask, updateTask, moveTask, reorderTasks } from "../../../api/modules/task.js";
@@ -533,10 +549,18 @@ function mergeAfterDrag() {
   scheduleSave(full.map(t => t.id));
 }
 
+// 拖拽进行中的状态：下发给 TaskCard，用于显形子任务放置区
+const dragState = reactive({ active: false });
+provide("taskDragState", dragState);
+function onDragStart() {
+  dragState.active = true;
+}
+
 /**
  * 顶层拖拽结束：同级排序走 mergeAfterDrag；跨容器（变更父级）走 move API
  */
 async function onTopDragEnd(event) {
+  dragState.active = false;
   if (event.from !== event.to) {
     await handleCrossMove(event);
     return;
@@ -616,9 +640,8 @@ const dragDoneList = computed(() => (props.sortMode !== "default" || searchLower
 const dialogShow = ref(false);
 const saving = ref(false);
 const editingId = ref(null);
-const subtaskParent = ref(null);
 const editingSubId = ref(null);
-const form = reactive({ name: "", description: "", assignees: [], startDate: "", endDate: "", priority: "P3", isMilestone: false, fileRefs: [], planIds: [] });
+const form = reactive({ name: "", description: "", assignees: [], startDate: "", endDate: "", priority: "P3", isMilestone: false, fileRefs: [], planIds: [], parentTaskId: "" });
 const submitErr = ref(false);
 
 // 关联方案数据源（任务表单多选下拉）
@@ -665,10 +688,10 @@ function toLocalMidnight(str) {
 }
 function disabledTaskDate(date) {
   const t = date.getTime();
- // 子任务模式日期范围收紧到父任务（前端控制，后端不动）
-  if (subtaskParent.value) {
-    const ps = subtaskParent.value.startDate ? toLocalMidnight(subtaskParent.value.startDate) : -Infinity;
-    const pe = subtaskParent.value.endDate ? toLocalMidnight(subtaskParent.value.endDate) : Infinity;
+ // 选了父任务时日期范围收紧到父任务（前端控制，后端不动）
+  if (selectedParentTask.value) {
+    const ps = selectedParentTask.value.startDate ? toLocalMidnight(selectedParentTask.value.startDate) : -Infinity;
+    const pe = selectedParentTask.value.endDate ? toLocalMidnight(selectedParentTask.value.endDate) : Infinity;
     return t < ps || t > pe;
   }
   // 顶层任务：项目计划周期
@@ -685,8 +708,37 @@ const milestoneOptions = [
   { label: "否", value: false },
   { label: "是", value: true },
 ];
+// 当前选中的父任务对象（供标题、日期限制使用）
+const selectedParentTask = computed(() =>
+  form.parentTaskId ? findTaskInTree(props.tasks, form.parentTaskId) : null
+);
+// 父任务候选项：编辑时排除自身及后代（防成环）；已完成任务的整棵子树不可选
+const parentOptions = computed(() => {
+  const excludeIds = new Set();
+  const selfId = editingSubId.value || editingId.value;
+  if (selfId) {
+    const selfTask = findTaskInTree(props.tasks, selfId);
+    const stack = selfTask ? [selfTask] : [];
+    while (stack.length) {
+      const cur = stack.pop();
+      excludeIds.add(cur.id);
+      for (const s of cur.subtasks || []) stack.push(s);
+    }
+  }
+  const out = [];
+  const walk = (list, depth) => {
+    for (const t of list || []) {
+      if (excludeIds.has(t.id)) continue;
+      if (t.done && t.id !== form.parentTaskId) continue;
+      out.push({ id: t.id, label: `${"　".repeat(depth)}${t.name}` });
+      walk(t.subtasks, depth + 1);
+    }
+  };
+  walk(props.tasks, 0);
+  return out;
+});
 const dialogTitle = computed(() => {
-  if (subtaskParent.value) return `子任务 · （父级任务：${subtaskParent.value.name}）`;
+  if (selectedParentTask.value) return `子任务 · （父级任务：${selectedParentTask.value.name}）`;
   if (isEditMode.value) return "编辑任务";
   return "新建任务";
 });
@@ -715,12 +767,12 @@ function resetForm() {
   form.priority = "P3";
   form.isMilestone = false;
   form.planIds = [];
+  form.parentTaskId = "";
   submitErr.value = false;
 }
 
 function openAdd() {
   editingId.value = null;
-  subtaskParent.value = null;
   editingSubId.value = null;
   resetForm();
   syncDateRangeFromForm();
@@ -729,7 +781,6 @@ function openAdd() {
 
 function startEdit(t) {
   editingId.value = t.id;
-  subtaskParent.value = null;
   editingSubId.value = null;
   form.name = t.name;
   form.description = t.description || "";
@@ -740,6 +791,7 @@ function startEdit(t) {
   form.priority = t.priority || "P3";
   form.isMilestone = !!t.isMilestone;
   form.planIds = [...(t.planRefs || []).map((p) => p.id)];
+  form.parentTaskId = t.parent_task_id || "";
   submitErr.value = false;
   syncDateRangeFromForm();
   dialogShow.value = true;
@@ -747,16 +799,17 @@ function startEdit(t) {
 
 function startSubtask(t) {
   editingId.value = null;
-  subtaskParent.value = t;
   editingSubId.value = null;
   resetForm();
+  form.parentTaskId = t.id;
   syncDateRangeFromForm();
   dialogShow.value = true;
 }
 
 function startEditSubtask(task, sub) {
+  // 防错：未拿到目标子任务时不打开空弹窗
+  if (!sub) return;
   editingId.value = null;
-  subtaskParent.value = task;
   editingSubId.value = sub.id;
   form.name = sub.name;
   form.description = sub.description || "";
@@ -767,6 +820,7 @@ function startEditSubtask(task, sub) {
   form.priority = sub.priority || "P3";
   form.isMilestone = !!sub.isMilestone;
   form.planIds = [...(sub.planRefs || []).map((p) => p.id)];
+  form.parentTaskId = sub.parent_task_id || (task && task.id) || "";
   submitErr.value = false;
   syncDateRangeFromForm();
   dialogShow.value = true;
@@ -788,6 +842,7 @@ function buildPayload() {
     priority: form.priority || "P3",
     isMilestone: form.isMilestone,
     planIds: form.planIds,
+    parentTaskId: form.parentTaskId || null,
   };
 }
 
@@ -819,35 +874,30 @@ async function submitInline() {
     if (res?.data?.warnings?.length) toast(`提示：${res.data.warnings.join("；")}`, "warn");
   };
   try {
-    if (editingSubId.value) {
-      // 子/孙任务 id 全局唯一，直接按任务 id 更新（后端已无 /tasks/:id/subtasks/:sid 子路由）
-      const res = await updateTask(props.projectId, editingSubId.value, payload, { silent: true });
+    if (editingSubId.value || editingId.value) {
+      // 编辑（任意层级）：统一按任务 id 更新；parentTaskId 变更由后端 move 逻辑处理
+      const id = editingSubId.value || editingId.value;
+      const res = await updateTask(props.projectId, id, payload, { silent: true });
       if (res.ok) { showWarnings(res); toast("已更新"); closeInline(); load(); }
       else toast(res.error || "更新失败", "error");
-    } else if (editingId.value) {
-      const res = await updateTask(props.projectId, editingId.value, payload, { silent: true });
-      if (res.ok) { showWarnings(res); toast("已更新"); closeInline(); load(); }
-      else toast(res.error || "更新失败", "error");
-    } else if (subtaskParent.value) {
-      // 子任务 / 孙任务创建（统一路径：POST tasks + parentTaskId）
-      const payloadWithParent = { ...payload, parentTaskId: subtaskParent.value.id };
-      const res = await createTask(props.projectId, payloadWithParent, { silent: true });
-      if (res.ok) {
-        showWarnings(res);
-        toast("子任务已创建");
-        closeInline();
-        const newId = res.data?.id;
-        if (newId) pendingScroll.value = { kind: "subtask", id: newId };
-        load();
-      } else toast(res.error || "创建失败", "error");
     } else {
+      // 新建（顶层 / 子任务 / 孙任务）：统一 POST tasks，带 parentTaskId 即为子任务
       const res = await createTask(props.projectId, payload, { silent: true });
       if (res.ok) {
         showWarnings(res);
-        toast("已创建");
+        toast(form.parentTaskId ? "子任务已创建" : "已创建");
         closeInline();
         const newId = res.data?.id;
-        if (newId) pendingScroll.value = { kind: "task", id: newId };
+        if (newId) {
+          pendingScroll.value = form.parentTaskId
+            ? { kind: "subtask", id: newId }
+            : { kind: "task", id: newId };
+        }
+        // 父任务可能处于折叠/深层，展开祖先链让新子任务可见
+        if (form.parentTaskId) {
+          const path = findTaskPath(props.tasks, form.parentTaskId);
+          if (path?.length) forceExpandIds.value = path;
+        }
         load();
       } else toast(res.error || "创建失败", "error");
     }

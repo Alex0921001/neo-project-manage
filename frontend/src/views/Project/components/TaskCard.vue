@@ -137,6 +137,7 @@
         :force-fallback="true"
         fallback-on-body
         fallback-tolerance="8"
+        @start="onSubtaskDragStart"
         @end="onSubtaskDragEnd"
       >
         <template #item="{ element: s }">
@@ -150,7 +151,7 @@
             :depth="depth + 1"
             @mark-task-done="$emit('mark-task-done', $event)"
             @edit="$emit('edit-subtask', task, s)"
-            @edit-subtask="$emit('edit-subtask', $event)"
+            @edit-subtask="(...args) => $emit('edit-subtask', ...args)"
             @subtask="$emit('subtask', $event)"
             @delete="$emit('delete-task-deep', s.id)"
             @delete-task-deep="$emit('delete-task-deep', $event)"
@@ -177,7 +178,7 @@
           :depth="depth + 1"
           @mark-task-done="$emit('mark-task-done', $event)"
           @edit="$emit('edit-subtask', task, s)"
-          @edit-subtask="$emit('edit-subtask', $event)"
+          @edit-subtask="(...args) => $emit('edit-subtask', ...args)"
           @subtask="$emit('subtask', $event)"
           @delete="$emit('delete-task-deep', s.id)"
           @delete-task-deep="$emit('delete-task-deep', $event)"
@@ -192,7 +193,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, inject } from "vue";
 import { reorderSubtasks, moveTask } from "../../../api/modules/task.js";
 import { openFile as openFileApi } from "../../../api/modules/file.js";
 import { formatDescription } from "../../../utils/text.js";
@@ -205,6 +206,12 @@ import { toast } from "../../../toast.js";
 defineOptions({ name: "TaskCard" });
 
 const { viewerVisible, viewerSrc, onRichClick } = useRichImagePreview();
+
+// 任务列表拖拽态（由 TaskTab provide）：用以在拖拽中显形子任务放置区
+const taskDragState = inject("taskDragState", null);
+function onSubtaskDragStart() {
+  if (taskDragState) taskDragState.active = true;
+}
 
 const props = defineProps({
   task: { type: Object, required: true },
@@ -240,6 +247,24 @@ const expanded = ref(
     : !props.task.done
 );
 const flashing = ref(false);
+
+// 拖拽期间：自己折叠着的未完成顶层任务临时展开，露出子任务放置区；结束后复原
+let dragExpandedBackup = null;
+watch(
+  () => (taskDragState ? taskDragState.active : false),
+  (on) => {
+    if (props.depth !== 0) return;
+    if (on) {
+      if (!expanded.value && !props.task.done) {
+        dragExpandedBackup = false;
+        expanded.value = true;
+      }
+    } else if (dragExpandedBackup === false) {
+      dragExpandedBackup = null;
+      expanded.value = false;
+    }
+  }
+);
 
 // 监听全局展开/收起
 watch(() => props.expandAll, (val) => {
@@ -297,6 +322,7 @@ function scheduleSave() {
 }
 
 function onSubtaskDragEnd(event) {
+  if (taskDragState) taskDragState.active = false;
   // 跨容器（拖到顶层 / 其他任务下）：变更父级
   if (event.from !== event.to) {
     handleCrossMove(event);
@@ -817,6 +843,39 @@ defineExpose({
 .subtask-empty:hover .subtask-drop-hint,
 .subtask-empty.sortable-chosen .subtask-drop-hint {
   display: block;
+}
+/* 拖拽进行中：子任务放置区显形（平时仅 hover 提示），空区加高便于命中 */
+:global(.task-dragging .subtask-empty) {
+  min-height: 36px;
+  border-top-color: var(--border);
+}
+:global(.task-dragging .subtask-drop-hint) {
+  display: block;
+  border-color: var(--status-doing-text);
+  color: var(--status-doing-text);
+}
+:global(.task-dragging .subtask-list:not(.subtask-empty)::after) {
+  content: "拖到这里成为子任务";
+  display: block;
+  margin-top: 2px;
+  padding: 3px 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  text-align: center;
+}
+/* 正在拖拽的卡片自身不展示自己的放置区（不能放成自己的子任务） */
+:global(.task-dragging .task-card.task-chosen .subtask-empty) {
+  min-height: 24px;
+  border-top-color: transparent;
+}
+:global(.task-dragging .task-card.task-chosen .subtask-drop-hint) {
+  display: none;
+}
+:global(.task-dragging .task-card.task-chosen .subtask-list:not(.subtask-empty)::after) {
+  content: none;
 }
 .subtask-ghost {
   opacity: 0.55;
