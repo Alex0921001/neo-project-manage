@@ -3,6 +3,7 @@
     class="gn"
     :class="rootClass"
     :style="toneStyle"
+    @click="onNodeClick"
   >
     <Handle type="target" :position="Position.Left" class="gn-handle" />
     <Handle type="source" :position="Position.Right" class="gn-handle" />
@@ -122,7 +123,11 @@ import { Handle, Position } from "@vue-flow/core";
 const props = defineProps({
   data: { type: Object, required: true },
 });
-defineEmits(["toggle", "annotation", "open-annotation", "open", "open-file"]);
+const emit = defineEmits(["toggle", "annotation", "open-annotation", "open", "open-file"]);
+// 任务节点：点击卡片任意处即可展开/收起子任务（与分类/文件夹节点一致，不必点到小按钮）
+function onNodeClick() {
+  if (props.data.kind === "task" && props.data.hasChildren) emit("toggle", props.data);
+}
 
 const ICONS = {
   task: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8.5 12.5l2.2 2.2 4.8-5"/></svg>',
@@ -140,6 +145,7 @@ const rootClass = computed(() => {
     [`gn-${d.kind}`]: true,
     "is-done": d.kind === "task" && !!d.done,
     "is-clickable": ["requirement", "plan", "verification", "file", "folder"].includes(d.kind),
+    "is-collapsible": d.kind === "task" && !!d.hasChildren,
     [`ann-kind-${d.annotationKind || "note"}`]: d.kind === "annotation",
     "ann-confirmed": d.kind === "annotation" && !!d.confirmed,
   };
@@ -193,7 +199,7 @@ function kindLabel(k) {
   background: #fbbf24;
   flex-shrink: 0;
 }
-.gn-project .gn-name { font-weight: 700; font-size: 14px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+.gn-project .gn-name { font-weight: 700; font-size: 14px; line-height: 1.4; color: #fff; white-space: normal; overflow-wrap: anywhere; }
 .gn-project .gn-state {
   background: rgba(255, 255, 255, 0.16);
   border: 1px solid rgba(255, 255, 255, 0.28);
@@ -298,6 +304,7 @@ function kindLabel(k) {
 
 /* 任务 */
 .gn-task { --tone: #2563eb; padding: 8px 12px; }
+.gn-task.is-collapsible { cursor: pointer; }
 .gn-task:hover { border-color: #93c5fd; }
 .gn-row-task { padding: 0; align-items: flex-start; }
 .gn-task.is-done { --tone: #94a3b8; background: #f3f4f6; border-color: #e2e8f0; box-shadow: none; }
@@ -381,8 +388,8 @@ function kindLabel(k) {
 .gn-requirement { --tone: #7c3aed; }
 .gn-plan { --tone: #d97706; }
 .gn-verification { --tone: #059669; }
-.gn-file { --tone: #475569; }
-.gn-folder { --tone: #475569; }
+.gn-file { --tone: #475569; background: #fff; border-color: #e2e8f0; }
+.gn-folder { --tone: #475569; background: #fff; border-color: #e2e8f0; }
 
 /* 备注卡片：全文展示 */
 .gn-note { --tone: #db2777; padding: 10px 12px; }

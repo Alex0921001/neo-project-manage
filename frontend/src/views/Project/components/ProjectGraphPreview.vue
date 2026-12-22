@@ -70,6 +70,7 @@
       v-model:show="verShow"
       :project-id="projectId"
       :verification="verData"
+      @changed="onGraphChanged"
     />
   </div>
 </template>
@@ -521,9 +522,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .graph-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--bg, #f8fafc);

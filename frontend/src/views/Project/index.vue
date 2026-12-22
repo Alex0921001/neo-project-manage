@@ -1,5 +1,6 @@
 <template>
-  <div class="detail-view">
+  <div class="detail-view" :class="{ 'detail-view--graph': graphShow }">
+    <div v-show="!graphShow" class="detail-body">
     <!-- 面包屑：返回 + 层级 -->
     <div class="detail-crumb">
       <button class="crumb-back" title="返回项目列表" @click="$emit('back')">
@@ -294,13 +295,13 @@
 
     <!-- V2.3 R2：项目内全文搜索弹窗 -->
     <SearchPanel v-model="searchShow" :project-id="p?.id || ''" title="项目内搜索" />
+    </div>
 
-    <!-- 导图预览（全屏画布盖层，异步加载 @vue-flow/core） -->
+    <!-- 导图预览：占满应用内容区（替换项目详情视图，不盖在宿主机其他面板上，异步加载 @vue-flow/core） -->
     <ProjectGraphPreview
       v-if="graphShow && p?.id"
       :project-id="p.id"
       @close="graphShow = false"
-      @jump="onGraphJump"
       @changed="loadStats"
     />
   </div>
@@ -938,11 +939,18 @@ async function onConfirm(e) {
   flex: 1;
   min-height: 0;
   background: var(--bg);
+  overflow: hidden;
+}
+.detail-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
-.detail-view::-webkit-scrollbar { display: none; }
+.detail-body::-webkit-scrollbar { display: none; }
 
 /* ===== 面包屑（粘连布局：滚动时固定在滚动容器顶部） ===== */
 .detail-crumb {
