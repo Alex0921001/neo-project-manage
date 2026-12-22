@@ -5,10 +5,8 @@
       <span class="meta-title" v-if="project?.name">{{ fullTitle }}</span>
       <span v-else class="meta-title meta-title-empty">未命名项目</span>
       <div class="meta-actions">
-        <!-- 导图预览：状态切换按钮左侧 -->
-        <button class="icon-btn" v-if="project" title="导图预览" @click="$emit('graph')">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.4"/><circle cx="5" cy="19" r="2.4"/><circle cx="19" cy="19" r="2.4"/><path d="M12 7.4L6.6 16.8M12 7.4l5.4 9.4"/></svg>
-        </button>
+        <!-- 导图预览：状态切换按钮左侧（文字按钮） -->
+        <button class="icon-btn graph-entry-btn" v-if="project" title="导图预览" @click="$emit('graph')">导图预览</button>
         <div class="status-dropdown" @click.stop>
           <el-dropdown trigger="click" :disabled="!project" @command="pickStatus">
             <button :class="['meta-status-chip', 'chip-button', statusClass(displayStatus)]" :disabled="!project">
@@ -311,6 +309,16 @@ const progressPercent = computed(() => {
   border-color: #f3c1c1;
 }
 .icon-btn svg { display: block; }
+/* 导图预览：文字按钮（宽度随文字，与图标按钮同高） */
+.graph-entry-btn {
+  width: auto;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
 
 /* 状态 chip（白底） */
 .status-dropdown { position: relative; display: inline-flex; margin-right: 2px; }

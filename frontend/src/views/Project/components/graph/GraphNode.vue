@@ -202,8 +202,14 @@ defineEmits(["toggle", "annotation", "open", "open-file"]);
   padding: 8px 10px;
   border-left: 4px solid #2563eb;
 }
-.gn-task.is-done { opacity: 0.72; }
-.gn-task.is-done .gn-name { text-decoration: line-through; }
+.gn-task.is-done {
+  background: #f3f4f6;
+  border-color: #e5e7eb;
+  border-left-color: #9ca3af;
+  box-shadow: none;
+}
+.gn-task.is-done .gn-name { color: #6b7280; text-decoration: line-through; }
+.gn-task.is-done .gn-desc { color: #9ca3af; }
 .gn-desc {
   margin-top: 4px;
   font-size: 11px;

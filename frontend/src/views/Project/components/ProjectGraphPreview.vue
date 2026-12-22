@@ -455,6 +455,11 @@ onBeforeUnmount(() => {
 .graph-canvas :deep(.vue-flow__edge-path) {
   stroke-linecap: round;
 }
+/* Vue Flow 在 nodes 不可选/不可拖时会给节点写内联 pointer-events:none，
+   导致节点内收起/展开、批注、详情点击全部无效；预览场景节点不可拖，直接放开点击 */
+.graph-canvas :deep(.vue-flow__node) {
+  pointer-events: all !important;
+}
 </style>
 
 <style>
