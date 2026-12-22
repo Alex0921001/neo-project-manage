@@ -1200,12 +1200,21 @@ defineExpose({ openAdd, scrollToTaskById, scrollToAnnotation, scrollToAnnotation
   gap: 10px;
 }
 
-/* vuedraggable 状态类：拖拽占位（蓝=放置目标） + 拖拽中反馈 */
+/* 拖拽占位：收成一条细线，避免占位撑高把下方卡片顶走、导致指针离开子任务放置区 */
 .task-ghost {
-  opacity: 0.55;
-  background: transparent;
+  height: 10px !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: hidden;
+  background: var(--bg-hover);
   border: 1px dashed var(--status-doing-text);
-  border-radius: var(--radius-md);
+  border-radius: 4px;
+  box-shadow: none;
+  opacity: 1;
+}
+.task-ghost > * {
+  display: none;
 }
 .task-chosen {
   cursor: grabbing;

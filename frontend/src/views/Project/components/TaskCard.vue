@@ -849,27 +849,43 @@ defineExpose({
 .subtask-empty.sortable-chosen .subtask-drop-hint {
   display: block;
 }
-/* 拖拽进行中：子任务放置区显形（平时仅 hover 提示），空区加高便于命中 */
+/* 拖拽进行中：子任务放置区显形（平时仅 hover 提示），空区大幅加高便于命中 */
 :global(.task-dragging .subtask-empty) {
-  min-height: 36px;
+  min-height: 56px;
   border-top-color: var(--border);
 }
 :global(.task-dragging .subtask-drop-hint) {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  padding: 10px;
+  font-size: 12px;
   border-color: var(--status-doing-text);
   color: var(--status-doing-text);
+  background: var(--bg-hover);
 }
 :global(.task-dragging .subtask-list:not(.subtask-empty)::after) {
   content: "拖到这里成为子任务";
-  display: block;
-  margin-top: 2px;
-  padding: 3px 10px;
-  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 10px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--text-tertiary);
   border: 1px dashed var(--border);
   border-radius: 4px;
   text-align: center;
+}
+/* 悬停在哪个放置区上就高亮哪个，明确松手后的归属 */
+:global(.task-dragging .subtask-list:hover) {
+  background: var(--bg-hover);
+  outline: 1px dashed var(--status-doing-text);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 /* 正在拖拽的卡片自身不展示自己的放置区（不能放成自己的子任务） */
 :global(.task-dragging .task-card.task-chosen .subtask-empty) {
@@ -879,14 +895,28 @@ defineExpose({
 :global(.task-dragging .task-card.task-chosen .subtask-drop-hint) {
   display: none;
 }
+:global(.task-dragging .task-card.task-chosen .subtask-list:hover) {
+  background: transparent;
+  outline: none;
+}
 :global(.task-dragging .task-card.task-chosen .subtask-list:not(.subtask-empty)::after) {
   content: none;
+  display: none;
 }
+/* 拖拽占位：同样收成细线，避免占位撑高把下方子任务/放置区顶走 */
 .subtask-ghost {
-  opacity: 0.55;
-  background: transparent;
+  height: 10px !important;
+  min-height: 0 !important;
+  margin-left: 0 !important;
+  overflow: hidden;
+  background: var(--bg-hover);
   border: 1px dashed var(--status-doing-text);
   border-radius: 4px;
+  box-shadow: none;
+  opacity: 1;
+}
+.subtask-ghost > * {
+  display: none;
 }
 
 /* 搜索关键字高亮：浅琥珀底 + 深琥珀字 */
