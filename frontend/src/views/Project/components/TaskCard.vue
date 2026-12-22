@@ -19,7 +19,7 @@
         @click.stop
         @change="onToggleSelect"
       />
-      <span class="drag-handle" :class="{ 'drag-handle-disabled': !draggable_drag }" :title="draggable_drag ? '拖动重新排序' : ''" @click.stop>
+      <span class="drag-handle" :class="[`drag-handle-d${depth}`, { 'drag-handle-disabled': !selfDraggable }]" :title="selfDraggable ? '拖动调整顺序，或拖到其他任务成为其子任务' : ''" @click.stop>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg>
       </span>
       <button
@@ -123,13 +123,14 @@
       </div>
 
       <!-- 子任务列表（递归渲染） -->
-      <!-- depth 0（顶层卡片）渲染子任务时支持拖拽；depth>=1 渲染后代用普通列表，避免嵌套 draggable -->
-      <!-- v1.3.1：depth 0 无子任务时也渲染空 draggable 放置区，支持从其他任务拖入子任务 -->
+      <!-- depth 0/1 渲染 draggable（顶层卡片→子任务；子任务卡片→孙任务），depth>=2 用普通列表避免嵌套过深 -->
+      <!-- 无子任务时也渲染空 draggable 放置区，支持从其他任务拖入作为子任务 -->
+      <!-- handle 按子级层级限定（.drag-handle-d{depth+1}），避免拖孙任务时误擒获父卡片 -->
       <draggable
-        v-if="draggable_drag && !searchQuery"
+        v-if="childrenDraggable && !searchQuery"
         :list="subtasksLocal"
         item-key="id"
-        handle=".drag-handle"
+        :handle="childHandleClass"
         ghost-class="subtask-ghost"
         :animation="180"
         group="tasks"
@@ -253,7 +254,7 @@ let dragExpandedBackup = null;
 watch(
   () => (taskDragState ? taskDragState.active : false),
   (on) => {
-    if (props.depth !== 0) return;
+    if (props.depth >= 2) return;
     if (on) {
       if (!expanded.value && !props.task.done) {
         dragExpandedBackup = false;
@@ -287,9 +288,13 @@ watch(() => props.searchQuery, (q) => {
   else expanded.value = !props.task.done;
 });
 
-// 仅顶层卡片（depth 0）渲染子任务时支持拖拽；depth>=1 渲染后代用普通列表（嵌套 draggable 不稳）
+// 仅顶层卡片（depth 0）和子任务卡片（depth 1）渲染子任务 draggable；depth>=2 渲染后代用普通列表（嵌套过深不稳）
 // 非默认排序（dragDisabled）时同样禁用
-const draggable_drag = computed(() => props.depth < 1 && !props.dragDisabled);
+const childrenDraggable = computed(() => props.depth < 2 && !props.dragDisabled);
+// 自身是否可被拖拽：顶层 / 子任务 / 孙任务可拖（draggable 列表内的项），更深层级不可拖
+const selfDraggable = computed(() => props.depth < 3 && !props.dragDisabled);
+// 子任务列表的 handle 选择器：只认直接子级卡片的把手，避免拖动时误擒获祖先卡片
+const childHandleClass = computed(() => `.drag-handle-d${props.depth + 1}`);
 
 const annotList = computed(() => props.task.annotations || []);
 const annotTotal = computed(() => annotList.value.length);

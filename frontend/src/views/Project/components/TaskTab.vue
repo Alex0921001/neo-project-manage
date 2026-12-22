@@ -170,7 +170,7 @@
             <draggable
               :list="dragUndoneList"
               item-key="id"
-              handle=".drag-handle"
+              handle=".drag-handle-d0"
               ghost-class="task-ghost"
               chosen-class="task-chosen"
               drag-class="task-drag"
@@ -215,7 +215,7 @@
             <draggable
               :list="dragDoneList"
               item-key="id"
-              handle=".drag-handle"
+              handle=".drag-handle-d0"
               ghost-class="task-ghost"
               chosen-class="task-chosen"
               drag-class="task-drag"
