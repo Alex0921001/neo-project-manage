@@ -146,6 +146,7 @@ const rootClass = computed(() => {
     "is-done": d.kind === "task" && !!d.done,
     "is-clickable": ["requirement", "plan", "verification", "file", "folder"].includes(d.kind),
     "is-collapsible": d.kind === "task" && !!d.hasChildren,
+    "is-plain": d.kind === "category" && d.key === "files",
     [`ann-kind-${d.annotationKind || "note"}`]: d.kind === "annotation",
     "ann-confirmed": d.kind === "annotation" && !!d.confirmed,
   };
@@ -233,6 +234,10 @@ function kindLabel(k) {
 }
 .gn-cat:hover { background: color-mix(in srgb, var(--tone) 20%, #fff); }
 .gn-cat.collapsed { opacity: 0.8; }
+/* 文件分类：白底卡片（与文件夹/文件节点一致） */
+.gn.is-plain .gn-cat { background: #fff; border-color: #e2e8f0; }
+.gn.is-plain .gn-cat:hover { background: #f8fafc; }
+.gn.is-plain .gn-count { background: #f1f5f9; }
 .gn-cat-icon {
   display: inline-flex;
   width: 16px;
@@ -308,7 +313,7 @@ function kindLabel(k) {
 .gn-task:hover { border-color: #93c5fd; }
 .gn-row-task { padding: 0; align-items: flex-start; }
 .gn-task.is-done { --tone: #94a3b8; background: #f3f4f6; border-color: #e2e8f0; box-shadow: none; }
-.gn-task.is-done .gn-name { color: #64748b; text-decoration: line-through; }
+.gn-task.is-done .gn-name { color: #64748b; }
 .gn-task.is-done .gn-desc { color: #94a3b8; }
 .gn-desc {
   margin-top: 5px;
