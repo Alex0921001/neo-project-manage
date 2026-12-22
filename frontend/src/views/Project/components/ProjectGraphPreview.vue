@@ -35,7 +35,8 @@
           <GraphNode
             :data="p.data"
             @toggle="onToggle"
-            @annotation="onAnnotation"
+            @annotation="onAnnotationToggle"
+            @open-annotation="onOpenAnnotation"
             @open="onOpen"
             @open-file="onOpenFile"
           />
@@ -65,11 +66,16 @@
       @close="planShow = false"
       @changed="onGraphChanged"
     />
+    <VerificationDetailModal
+      v-model:show="verShow"
+      :project-id="projectId"
+      :verification="verData"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
+import { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount } from "vue";
 import { VueFlow, useVueFlow } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
 import "@vue-flow/core/dist/theme-default.css";
@@ -77,6 +83,7 @@ import GraphNode from "./graph/GraphNode.vue";
 import AnnotationManagerModal from "./AnnotationManagerModal.vue";
 import RequirementModal from "./RequirementModal.vue";
 import PlanModal from "./PlanModal.vue";
+import VerificationDetailModal from "./VerificationDetailModal.vue";
 import { getProjectGraph } from "../../../api/modules/graph.js";
 import { openFile as openFileApi } from "../../../api/modules/file.js";
 import { formatDescription } from "../../../utils/text.js";
@@ -96,8 +103,12 @@ const errorText = ref("");
 const graph = ref(null);
 const nodes = ref([]);
 const edges = ref([]);
+// 折叠状态：分类 / 有子任务的任务 / 文件夹（key = 节点 id）
 const collapsed = reactive(new Set());
-const collapsedTick = ref(0);
+// 批注便利贴展开状态：任务 id → 展示该任务的批注便利贴节点
+const expandedAnnots = reactive(new Set());
+// 节点真实高度表（DOM 实测后回写，布局按真实高度排，避免长文本互相叠压）
+const nodeHeights = reactive({});
 
 const zoomPercent = computed(() => Math.round(((viewport && viewport.value && viewport.value.zoom) || 1) * 100));
 
@@ -107,38 +118,98 @@ const CATS = [
   { key: "requirements", label: "需求", color: "#7c3aed", svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>' },
   { key: "plans", label: "方案", color: "#d97706", svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>' },
   { key: "verification", label: "验证", color: "#059669", svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>' },
-  { key: "notes", label: "备注", color: "#ca8a04", svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' },
+  { key: "notes", label: "备注", color: "#db2777", svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' },
   { key: "files", label: "文件", color: "#475569", svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>' },
 ];
-const CAT_COLOR = Object.fromEntries(CATS.map((c) => [c.key, c.color]));
 
-// ===== 备注卡片高度测量（内容不定高，先量后布局） =====
-let noteProbe = null;
-function measureNoteHeight(html) {
-  if (typeof document === "undefined") return 80;
-  if (!noteProbe) {
-    noteProbe = document.createElement("div");
-    noteProbe.className = "gn-note-content rich-view graph-note-probe";
-    document.body.appendChild(noteProbe);
-  }
-  noteProbe.innerHTML = html;
-  const h = noteProbe.offsetHeight + 24; // 上下 padding 10*2 + 边框
-  return Math.max(72, Math.min(h, 640));
+// 各类节点固定宽度与首屏高度估算（真实高度在渲染后由 measureNodeHeights 实测回填）
+const WIDTHS = { project: 240, category: 200, task: 260, annotation: 280, requirement: 260, plan: 280, verification: 260, note: 380, folder: 240, file: 260 };
+const EST_H = { project: 54, category: 44, task: 52, annotation: 78, requirement: 44, plan: 44, verification: 44, note: 96, folder: 44, file: 44 };
+function nodeHeight(id, kind) {
+  return nodeHeights[id] || EST_H[kind] || 44;
 }
 
 function countTasks(list) {
   return (list || []).reduce((n, t) => n + 1 + countTasks(t.subtasks), 0);
 }
 
-// ===== 构建布局树（项目 → 6 分类 → 各条目；任务按任务树多层） =====
+// ===== 构建布局树（项目 → 6 分类 → 各条目；任务多层级 + 批注便利贴；文件含文件夹树） =====
 function buildTree(g) {
-  const taskNode = (t) => {
-    const hasDesc = !!(t.description && String(t.description).trim());
+  // 文件按 folderId 归组到文件夹
+  const filesByFolder = new Map();
+  const rootFiles = [];
+  for (const f of g.files || []) {
+    if (f.folderId) {
+      if (!filesByFolder.has(f.folderId)) filesByFolder.set(f.folderId, []);
+      filesByFolder.get(f.folderId).push(f);
+    } else {
+      rootFiles.push(f);
+    }
+  }
+  const fileNode = (f) => {
+    const id = `file-${f.id}`;
     return {
-      id: `task-${t.id}`,
+      id,
+      kind: "file",
+      w: WIDTHS.file,
+      h: nodeHeight(id, "file"),
+      data: { kind: "file", id: f.id, name: f.name, ext: f.ext || "", path: f.path || "" },
+      children: [],
+    };
+  };
+  const countFilesUnder = (fo) =>
+    (filesByFolder.get(fo.id) || []).length + (fo.children || []).reduce((n, c) => n + countFilesUnder(c), 0);
+  const folderNode = (fo) => {
+    const id = `folder-${fo.id}`;
+    const isCollapsed = collapsed.has(id);
+    const kids = [
+      ...(fo.children || []).map(folderNode),
+      ...(filesByFolder.get(fo.id) || []).map(fileNode),
+    ];
+    return {
+      id,
+      kind: "folder",
+      w: WIDTHS.folder,
+      h: nodeHeight(id, "folder"),
+      data: { kind: "folder", id: fo.id, name: fo.name, count: countFilesUnder(fo), collapsed: isCollapsed },
+      children: isCollapsed ? [] : kids,
+    };
+  };
+  const annotationNode = (taskId, a) => {
+    const id = `ann-${a.id}`;
+    return {
+      id,
+      kind: "annotation",
+      w: WIDTHS.annotation,
+      h: nodeHeight(id, "annotation"),
+      data: {
+        kind: "annotation",
+        id: a.id,
+        taskId,
+        contentHtml: formatDescription(a.content || ""),
+        annotationKind: a.kind || "note",
+        confirmed: !!a.confirmed,
+      },
+      children: [],
+    };
+  };
+  const taskNode = (t) => {
+    const id = `task-${t.id}`;
+    const annots = t.annotations || [];
+    const subtaskNodes = (t.subtasks || []).map(taskNode);
+    const isCollapsed = collapsed.has(id);
+    const annotOpen = expandedAnnots.has(t.id);
+    const children = isCollapsed
+      ? []
+      : [
+          ...(annotOpen ? annots.map((a) => annotationNode(t.id, a)) : []),
+          ...subtaskNodes,
+        ];
+    return {
+      id,
       kind: "task",
-      w: 240,
-      h: hasDesc ? 76 : 40,
+      w: WIDTHS.task,
+      h: nodeHeight(id, "task"),
       data: {
         kind: "task",
         id: t.id,
@@ -146,42 +217,56 @@ function buildTree(g) {
         description: t.description || "",
         done: !!t.done,
         isMilestone: !!t.isMilestone,
-        annotationCount: t.annotationCount || 0,
-        pendingAnnotationCount: t.pendingAnnotationCount || 0,
+        annotationCount: annots.length,
+        pendingAnnotationCount: annots.filter((a) => !a.confirmed).length,
+        hasChildren: subtaskNodes.length > 0,
+        collapsed: isCollapsed,
+        annotOpen,
       },
-      children: (t.subtasks || []).map(taskNode),
+      children,
     };
   };
   const childrenOf = {
     tasks: (g.tasks || []).map(taskNode),
-    requirements: (g.requirements || []).map((r) => ({
-      id: `req-${r.id}`, kind: "requirement", w: 240, h: 34,
-      data: { kind: "requirement", id: r.id, name: r.name, status: r.status },
-      children: [],
-    })),
-    plans: (g.plans || []).map((p) => ({
-      id: `plan-${p.id}`, kind: "plan", w: 240, h: 34,
-      data: { kind: "plan", id: p.id, title: p.title, status: p.status },
-      children: [],
-    })),
-    verification: (g.verifications || []).map((v) => ({
-      id: `ver-${v.id}`, kind: "verification", w: 240, h: 34,
-      data: { kind: "verification", id: v.id, name: v.name, progress: v.progress || { done: 0, total: 0 } },
-      children: [],
-    })),
-    notes: (g.notes || []).map((n) => {
-      const html = formatDescription(n.content || "");
+    requirements: (g.requirements || []).map((r) => {
+      const id = `req-${r.id}`;
       return {
-        id: `note-${n.id}`, kind: "note", w: 360, h: measureNoteHeight(html),
-        data: { kind: "note", id: n.id, contentHtml: html },
+        id, kind: "requirement", w: WIDTHS.requirement, h: nodeHeight(id, "requirement"),
+        data: { kind: "requirement", id: r.id, name: r.name, status: r.status },
         children: [],
       };
     }),
-    files: (g.files || []).map((f) => ({
-      id: `file-${f.id}`, kind: "file", w: 240, h: 34,
-      data: { kind: "file", id: f.id, name: f.name, ext: f.ext || "", path: f.path || "" },
-      children: [],
-    })),
+    plans: (g.plans || []).map((p) => {
+      const id = `plan-${p.id}`;
+      return {
+        id, kind: "plan", w: WIDTHS.plan, h: nodeHeight(id, "plan"),
+        data: { kind: "plan", id: p.id, title: p.title, status: p.status },
+        children: [],
+      };
+    }),
+    verification: (g.verifications || []).map((v) => {
+      const id = `ver-${v.id}`;
+      return {
+        id, kind: "verification", w: WIDTHS.verification, h: nodeHeight(id, "verification"),
+        data: {
+          kind: "verification", id: v.id, name: v.name,
+          note: v.note || "",
+          planNames: v.planNames || [],
+          taskNames: v.taskNames || [],
+          progress: v.progress || { done: 0, total: 0 },
+        },
+        children: [],
+      };
+    }),
+    notes: (g.notes || []).map((n) => {
+      const id = `note-${n.id}`;
+      return {
+        id, kind: "note", w: WIDTHS.note, h: nodeHeight(id, "note"),
+        data: { kind: "note", id: n.id, contentHtml: formatDescription(n.content || "") },
+        children: [],
+      };
+    }),
+    files: [...(g.folders || []).map(folderNode), ...rootFiles.map(fileNode)],
   };
   const counts = {
     tasks: countTasks(g.tasks),
@@ -197,8 +282,8 @@ function buildTree(g) {
     return {
       id,
       kind: "category",
-      w: 170,
-      h: 42,
+      w: WIDTHS.category,
+      h: nodeHeight(id, "category"),
       data: { kind: "category", key: c.key, label: c.label, color: c.color, svg: c.svg, count: counts[c.key], collapsed: isCollapsed },
       children: isCollapsed ? [] : childrenOf[c.key],
     };
@@ -206,8 +291,8 @@ function buildTree(g) {
   return {
     id: "root",
     kind: "project",
-    w: 190,
-    h: 48,
+    w: WIDTHS.project,
+    h: nodeHeight("root", "project"),
     data: { kind: "project", name: g.project?.name || "", displayStatus: g.project?.displayStatus || "" },
     children: branchNodes,
   };
@@ -226,7 +311,7 @@ function computeLayout() {
   let x = 0;
   for (let d = 0; d < colW.length; d += 1) {
     colX[d] = x;
-    x += colW[d] + 64;
+    x += colW[d] + 56;
   }
   const GAP_Y = 18;
   const pos = new Map();
@@ -264,7 +349,7 @@ function computeLayout() {
         target: n.id,
         type: "default",
         class: "gedge",
-        style: { stroke: edgeColor(n.kind), strokeWidth: 1.4, opacity: 0.75 },
+        style: { stroke: edgeColor(n.kind), strokeWidth: 1.4, opacity: 0.7 },
       });
     }
     for (const c of n.children) out(c, n.id);
@@ -277,15 +362,56 @@ function computeLayout() {
 function edgeColor(kind) {
   if (kind === "category") return "#94a3b8";
   if (kind === "task") return "#2563eb";
+  if (kind === "annotation") return "#ca8a04";
   if (kind === "requirement") return "#7c3aed";
   if (kind === "plan") return "#d97706";
   if (kind === "verification") return "#059669";
-  if (kind === "note") return "#ca8a04";
-  if (kind === "file") return "#475569";
+  if (kind === "note") return "#db2777";
+  if (kind === "folder" || kind === "file") return "#475569";
   return "#cbd5e1";
 }
 
-watch(collapsedTick, () => computeLayout());
+// ===== 渲染后实测节点高度 → 回写并重排，保证长标题/长内容不叠压 =====
+function measureNodeHeights() {
+  let changed = false;
+  document.querySelectorAll(".graph-canvas .vue-flow__node").forEach((el) => {
+    const id = el.getAttribute("data-id");
+    const inner = el.querySelector(".gn");
+    if (!id || !inner) return;
+    const h = Math.ceil(inner.offsetHeight);
+    if (!h) return;
+    if (Math.abs((nodeHeights[id] || 0) - h) > 1) {
+      nodeHeights[id] = h;
+      changed = true;
+    }
+  });
+  return changed;
+}
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+let relayoutSeq = 0;
+async function relayout(fitAfter = false) {
+  const seq = ++relayoutSeq;
+  computeLayout();
+  await nextTick();
+  await nextFrame();
+  if (seq !== relayoutSeq) return;
+  let changed = measureNodeHeights();
+  let guard = 0;
+  while (changed && guard < 4) {
+    computeLayout();
+    await nextTick();
+    await nextFrame();
+    if (seq !== relayoutSeq) return;
+    changed = measureNodeHeights();
+    guard += 1;
+  }
+  if (fitAfter && seq === relayoutSeq) {
+    await nextTick();
+    if (fitTimer) clearTimeout(fitTimer);
+    fitTimer = setTimeout(doFit, 100);
+  }
+}
 
 // ===== 数据加载 =====
 let fitTimer = null;
@@ -293,19 +419,15 @@ async function loadGraph(initial = false) {
   if (!props.projectId) return;
   if (initial) loading.value = true;
   const res = await getProjectGraph(props.projectId, { silent: true });
-  if (initial) loading.value = false;
   if (!res?.ok) {
+    loading.value = false;
     errorText.value = res?.error || "加载导图数据失败";
     return;
   }
   errorText.value = "";
   graph.value = res.data;
-  computeLayout();
-  if (initial) {
-    await nextTick();
-    if (fitTimer) clearTimeout(fitTimer);
-    fitTimer = setTimeout(() => { doFit(); }, 80);
-  }
+  if (initial) loading.value = false;
+  await relayout(initial);
 }
 
 function doFit() {
@@ -321,8 +443,13 @@ function onGraphChanged() {
 // ===== 交互 =====
 const annotShow = ref(false);
 const annotTaskId = ref("");
-function onAnnotation(data) {
-  annotTaskId.value = data.id;
+function onAnnotationToggle(data) {
+  if (expandedAnnots.has(data.id)) expandedAnnots.delete(data.id);
+  else expandedAnnots.add(data.id);
+  relayout(false);
+}
+function onOpenAnnotation(data) {
+  annotTaskId.value = data.taskId;
   annotShow.value = true;
 }
 
@@ -330,6 +457,8 @@ const reqShow = ref(false);
 const reqId = ref(null);
 const planShow = ref(false);
 const planId = ref(null);
+const verShow = ref(false);
+const verData = ref(null);
 function onOpen(data) {
   if (data.kind === "requirement") {
     reqId.value = data.id;
@@ -338,7 +467,8 @@ function onOpen(data) {
     planId.value = data.id;
     planShow.value = true;
   } else if (data.kind === "verification") {
-    emit("jump", { type: "verification", refId: data.id });
+    verData.value = data;
+    verShow.value = true;
   }
 }
 
@@ -349,23 +479,36 @@ async function onOpenFile(data) {
 }
 
 function onToggle(data) {
-  const id = `cat-${data.key}`;
+  const id = data.kind === "category" ? `cat-${data.key}` : data.kind === "task" ? `task-${data.id}` : `folder-${data.id}`;
   if (collapsed.has(id)) collapsed.delete(id);
   else collapsed.add(id);
-  collapsedTick.value += 1;
+  relayout(false);
 }
 
 function expandAll() {
   collapsed.clear();
-  collapsedTick.value += 1;
-  nextTick(() => setTimeout(doFit, 40));
+  relayout(true);
 }
 
 function collapseAll() {
   collapsed.clear();
+  expandedAnnots.clear();
   for (const c of CATS) collapsed.add(`cat-${c.key}`);
-  collapsedTick.value += 1;
-  nextTick(() => setTimeout(doFit, 40));
+  const walkTasks = (list) => (list || []).forEach((t) => {
+    if ((t.subtasks || []).length) collapsed.add(`task-${t.id}`);
+    walkTasks(t.subtasks);
+  });
+  walkTasks(graph.value?.tasks);
+  const fileCount = new Map();
+  for (const f of graph.value?.files || []) {
+    if (f.folderId) fileCount.set(f.folderId, (fileCount.get(f.folderId) || 0) + 1);
+  }
+  const walkFolders = (list) => (list || []).forEach((fo) => {
+    if ((fo.children || []).length || (fileCount.get(fo.id) || 0) > 0) collapsed.add(`folder-${fo.id}`);
+    walkFolders(fo.children);
+  });
+  walkFolders(graph.value?.folders);
+  relayout(true);
 }
 
 onMounted(() => {
@@ -373,8 +516,6 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   if (fitTimer) clearTimeout(fitTimer);
-  if (noteProbe && noteProbe.parentNode) noteProbe.parentNode.removeChild(noteProbe);
-  noteProbe = null;
 });
 </script>
 
@@ -460,21 +601,4 @@ onBeforeUnmount(() => {
 .graph-canvas :deep(.vue-flow__node) {
   pointer-events: all !important;
 }
-</style>
-
-<style>
-/* 备注高度测量探针（不进布局流，仅量高） */
-.graph-note-probe {
-  position: fixed !important;
-  left: -9999px !important;
-  top: 0 !important;
-  width: 336px;
-  box-sizing: border-box;
-  visibility: hidden;
-  pointer-events: none;
-  font-size: 12px;
-  line-height: 1.6;
-  word-break: break-word;
-}
-.graph-note-probe img { max-width: 100%; height: auto; }
 </style>
