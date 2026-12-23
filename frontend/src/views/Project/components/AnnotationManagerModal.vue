@@ -61,7 +61,7 @@
           :tasks="tasks"
           :all-mode="allMode"
           embedded
-          @changed="emit('changed')"
+          @changed="onPanelChanged"
         />
         <div v-else class="annot-mgr-panel-empty">请选择左侧任务</div>
       </div>
@@ -84,13 +84,22 @@ const props = defineProps({
 });
 const emit = defineEmits(["update:modelValue", "changed"]);
 
-// 任务树自取（项目详情接口已瘦身，打开弹窗时按需拉取；props.tasks 仅作兼容傅入）
+// 任务树自取（项目详情接口已瘦身，打开弹窗时按需拉取；props.tasks 仅作兼容传入）
 const localTasks = ref([]);
 const tasks = computed(() => (localTasks.value.length ? localTasks.value : props.tasks));
+let loadSeq = 0;
 async function loadTasks() {
   if (!props.projectId) return;
+  const seq = ++loadSeq;
   const res = await getProjectTaskTree(props.projectId, { silent: true });
+  // 并发保护：只采用最后一次请求的结果
+  if (seq !== loadSeq) return;
   if (res?.ok) localTasks.value = res.data || [];
+}
+// 面板内新增/编辑/删除/确认批注后：重拉任务树，左侧计数与右侧便利贴都以最新数据为准（否则弹窗里看到的是打开时的旧快照）
+async function onPanelChanged() {
+  await loadTasks();
+  emit("changed");
 }
 
 const selectedTaskId = ref("");
@@ -158,7 +167,7 @@ watch(() => props.modelValue, async (v) => {
   lastWidth = 960;
   await loadTasks();
   onOpen();
-});
+}, { immediate: true });
 </script>
 
 <style scoped>
