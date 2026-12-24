@@ -469,4 +469,20 @@ input, textarea, select { font-family: inherit; }
   color: var(--text);
   border-color: var(--border);
 }
+
+/* 全局统一光标：所有元素一律用默认箭头，不再随悬停/层级变化在手形、抓取、箭头间逐帧抖动；
+   输入类元素保留文本光标（原生输入体验） */
+*,
+*::before,
+*::after {
+  cursor: default !important;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([readonly]):not([disabled]),
+textarea,
+[contenteditable="true"],
+[contenteditable="true"] *,
+[contenteditable=""],
+[contenteditable=""] * {
+  cursor: text !important;
+}
 </style>
