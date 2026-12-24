@@ -15,7 +15,7 @@
         <button class="graph-btn" title="一键全部收起" @click="collapseAll">全部收起</button>
       </div>
     </div>
-    <div class="graph-canvas">
+    <div ref="canvasRef" class="graph-canvas">
       <div v-if="loading" class="graph-mask">加载中…</div>
       <div v-else-if="errorText" class="graph-mask">{{ errorText }}</div>
       <VueFlow
@@ -38,11 +38,16 @@
             @annotation="onAnnotationToggle"
             @open-annotation="onOpenAnnotation"
             @resize="onAnnotationResize"
+            @resize-preview="onResizePreview"
             @open="onOpen"
             @open-file="onOpenFile"
           />
         </template>
       </VueFlow>
+      <!-- 批注便利贴拖拽调整尺寸的虚线预览框：覆盖在画布顶层，缩小拖拽时不会被节点遮挡 -->
+      <div v-if="resizeGhost" class="gn-resize-ghost" :style="resizeGhost.style">
+        <span class="gn-resize-ghost-tip">{{ resizeGhost.label }}</span>
+      </div>
     </div>
 
     <AnnotationManagerModal
@@ -94,6 +99,7 @@ import { toast } from "../../../toast.js";
 const props = defineProps({
   projectId: { type: String, required: true },
 });
+const canvasRef = ref(null);
 const emit = defineEmits(["close", "jump", "changed"]);
 
 // 画布 store id：父组件与 VueFlow 必须用同一个 id，否则 useVueFlow() 会各自建一个 store，缩放/适应画布全部失效
@@ -492,6 +498,38 @@ function onAnnotationResize({ id, w, h }) {
   relayout(false);
 }
 
+// 拖拽调整尺寸期间的虚线虚拟矩形（只改预览框，不动真实节点，松手才应用尺寸）
+const resizeGhost = ref(null);
+let resizeAnchor = null;
+function onResizePreview({ phase, rect, scale, w, h }) {
+  if (phase === "start") {
+    const c = canvasRef.value?.getBoundingClientRect();
+    if (!c || !rect) return;
+    resizeAnchor = {
+      left: rect.left - c.left,
+      top: rect.top - c.top,
+      scale: scale || 1,
+    };
+  }
+  if (phase === "end") {
+    resizeGhost.value = null;
+    resizeAnchor = null;
+    return;
+  }
+  if (!resizeAnchor) return;
+  const cw = Math.round(Math.min(ANN_MAX_W, Math.max(ANN_MIN_W, w)));
+  const ch = Math.round(Math.min(ANN_MAX_H, Math.max(ANN_MIN_H, h)));
+  resizeGhost.value = {
+    label: `${cw} × ${ch}`,
+    style: {
+      left: `${resizeAnchor.left}px`,
+      top: `${resizeAnchor.top}px`,
+      width: `${cw * resizeAnchor.scale}px`,
+      height: `${ch * resizeAnchor.scale}px`,
+    },
+  };
+}
+
 const reqShow = ref(false);
 const reqId = ref(null);
 const planShow = ref(false);
@@ -647,5 +685,30 @@ onBeforeUnmount(() => {
    导致节点内收起/展开、批注、详情点击全部无效；预览场景节点不可拖，直接放开点击 */
 .graph-canvas :deep(.vue-flow__node) {
   pointer-events: all !important;
+}
+/* 拖拽调整尺寸的虚线预览框：浮在画布最上层（缩小时也不被便利贴遮挡） */
+.gn-resize-ghost {
+  position: absolute;
+  z-index: 1000;
+  box-sizing: border-box;
+  border: 1.5px dashed #2563eb;
+  border-radius: 10px;
+  background: rgba(37, 99, 235, 0.08);
+  pointer-events: none;
+}
+.gn-resize-ghost-tip {
+  position: absolute;
+  left: 100%;
+  top: 100%;
+  margin: 6px 0 0 6px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #1f2937;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
 }
 </style>

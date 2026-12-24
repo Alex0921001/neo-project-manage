@@ -63,7 +63,6 @@
         </div>
       </div>
       <div class="gn-ann-resize" title="拖动调整便利贴大小" @pointerdown.stop.prevent="startResize"></div>
-      <div v-if="resizeTip" class="gn-resize-tip">{{ resizeTip }}</div>
     </template>
 
     <!-- 需求：点击查看详情 -->
@@ -126,26 +125,22 @@ import { Handle, Position } from "@vue-flow/core";
 const props = defineProps({
   data: { type: Object, required: true },
 });
-const emit = defineEmits(["toggle", "annotation", "open-annotation", "resize", "open", "open-file"]);
+const emit = defineEmits(["toggle", "annotation", "open-annotation", "resize", "resize-preview", "open", "open-file"]);
 const rootEl = ref(null);
 // 任务节点：点击卡片任意处即可展开/收起子任务（与分类/文件夹节点一致，不必点到小按钮）
 function onNodeClick() {
   if (props.data.kind === "task" && props.data.hasChildren) emit("toggle", props.data);
 }
 
-// 批注便利贴右下角拖拽调整尺寸（画布缩放时按比例换算逻辑像素，拖拽过程直接改 DOM，松手回写布局）
+// 批注便利贴右下角拖拽调整尺寸：拖拽中只发预览事件（虚线虚拟矩形），不真实改节点尺寸，松手才回写布局
 const ANN_MIN_W = 200;
 const ANN_MIN_H = 90;
 const ANN_MAX_W = 760;
 const ANN_MAX_H = 900;
-// 拖拽时实时尺寸提示（避免盲猜）
-const resizeTip = ref("");
-const resizing = ref(false);
 function startResize(e) {
   if (props.data.kind !== "annotation") return;
   const gnEl = rootEl.value;
   if (!gnEl) return;
-  const nodeEl = gnEl.closest(".vue-flow__node") || gnEl;
   const rect = gnEl.getBoundingClientRect();
   const offsetW = gnEl.offsetWidth || rect.width || 1;
   const scale = rect.width / offsetW || 1;
@@ -155,36 +150,32 @@ function startResize(e) {
   const startY = e.clientY;
   let w = Math.round(startW);
   let h = Math.round(startH);
-
-  resizing.value = true;
-  resizeTip.value = `${w} × ${h}`;
-  const apply = () => {
-    const cw = Math.round(Math.min(ANN_MAX_W, Math.max(ANN_MIN_W, w)));
-    const ch = Math.round(Math.min(ANN_MAX_H, Math.max(ANN_MIN_H, h)));
-    nodeEl.style.width = `${cw}px`;
-    nodeEl.style.height = `${ch}px`;
-    resizeTip.value = `${cw} × ${ch}`;
-  };
+  const anchor = { left: rect.left, top: rect.top };
+  emit("resize-preview", { phase: "start", rect: anchor, scale, w, h });
 
   const onMove = (ev) => {
     w = startW + (ev.clientX - startX) / scale;
     h = startH + (ev.clientY - startY) / scale;
-    apply();
+    emit("resize-preview", { phase: "move", rect: anchor, scale, w, h });
   };
   const onUp = () => {
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
-    window.removeEventListener("pointercancel", onUp);
-    gnEl.classList.remove("is-resizing");
-    resizing.value = false;
-    resizeTip.value = "";
+    window.removeEventListener("pointercancel", onCancel);
+    emit("resize-preview", { phase: "end" });
     const cw = Math.round(Math.min(ANN_MAX_W, Math.max(ANN_MIN_W, w)));
     const ch = Math.round(Math.min(ANN_MAX_H, Math.max(ANN_MIN_H, h)));
     emit("resize", { id: props.data.id, w: cw, h: ch });
   };
+  const onCancel = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onCancel);
+    emit("resize-preview", { phase: "end" });
+  };
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp);
-  window.addEventListener("pointercancel", onUp);
+  window.addEventListener("pointercancel", onCancel);
 }
 
 const ICONS = {
@@ -205,8 +196,7 @@ const rootClass = computed(() => {
     "is-clickable": ["requirement", "plan", "verification", "file", "folder"].includes(d.kind),
     "is-collapsible": d.kind === "task" && !!d.hasChildren,
     "is-plain": d.kind === "category" && d.key === "files",
-    "is-resized": d.kind === "annotation" && (!!d.resized || resizing.value),
-    "is-resizing": d.kind === "annotation" && resizing.value,
+    "is-resized": d.kind === "annotation" && !!d.resized,
     [`ann-kind-${d.annotationKind || "note"}`]: d.kind === "annotation",
     "ann-confirmed": d.kind === "annotation" && !!d.confirmed,
   };
@@ -440,7 +430,6 @@ function kindLabel(k) {
   box-shadow: 0 2px 5px rgba(15, 23, 42, 0.10);
 }
 .gn-annotation.is-resized { height: 100%; min-height: 0; }
-.gn-annotation.is-resizing { box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35), 0 2px 5px rgba(15, 23, 42, 0.10); }
 .gn-annotation.ann-kind-decision { --tone: #2563eb; background: oklch(0.95 0.09 255); border-color: rgba(37, 99, 235, 0.24); }
 .gn-annotation.ann-kind-risk { --tone: #dc2626; background: oklch(0.95 0.09 25); border-color: rgba(220, 38, 38, 0.24); }
 .gn-annotation.ann-kind-milestone { --tone: #d97706; background: oklch(0.95 0.09 75); border-color: rgba(217, 119, 6, 0.24); }
@@ -467,24 +456,6 @@ function kindLabel(k) {
 }
 .gn-ann-resize:hover {
   background: linear-gradient(135deg, transparent 0 46%, rgba(31, 41, 55, 0.85) 46% 54%, transparent 54% 66%, rgba(31, 41, 55, 0.85) 66% 74%, transparent 74%);
-}
-/* 拖拽实时尺寸提示：贴在右下角外侧 */
-.gn-resize-tip {
-  position: absolute;
-  left: 100%;
-  bottom: 0;
-  margin-left: 8px;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: #1f2937;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  pointer-events: none;
-  z-index: 5;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
 }
 
 /* 需求 / 方案 / 验证 / 文件 / 文件夹 */
