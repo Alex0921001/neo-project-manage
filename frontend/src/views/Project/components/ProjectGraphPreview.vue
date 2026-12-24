@@ -37,6 +37,7 @@
             @toggle="onToggle"
             @annotation="onAnnotationToggle"
             @open-annotation="onOpenAnnotation"
+            @resize="onAnnotationResize"
             @open="onOpen"
             @open-file="onOpenFile"
           />
@@ -124,8 +125,8 @@ const CATS = [
 ];
 
 // 各类节点固定宽度与首屏高度估算（真实高度在渲染后由 measureNodeHeights 实测回填）
-const WIDTHS = { project: 240, category: 200, task: 260, annotation: 280, requirement: 260, plan: 280, verification: 260, note: 380, folder: 240, file: 260 };
-const EST_H = { project: 54, category: 44, task: 52, annotation: 78, requirement: 44, plan: 44, verification: 44, note: 96, folder: 44, file: 44 };
+const WIDTHS = { project: 240, category: 200, task: 260, annotation: 340, requirement: 260, plan: 280, verification: 260, note: 380, folder: 240, file: 260 };
+const EST_H = { project: 54, category: 44, task: 52, annotation: 120, requirement: 44, plan: 44, verification: 44, note: 96, folder: 44, file: 44 };
 function nodeHeight(id, kind) {
   return nodeHeights[id] || EST_H[kind] || 44;
 }
@@ -178,11 +179,12 @@ function buildTree(g) {
   };
   const annotationNode = (taskId, a) => {
     const id = `ann-${a.id}`;
+    const custom = annSizes[id];
     return {
       id,
       kind: "annotation",
-      w: WIDTHS.annotation,
-      h: nodeHeight(id, "annotation"),
+      w: custom?.w || WIDTHS.annotation,
+      h: custom?.h || nodeHeight(id, "annotation"),
       data: {
         kind: "annotation",
         id: a.id,
@@ -190,6 +192,7 @@ function buildTree(g) {
         contentHtml: formatDescription(a.content || ""),
         annotationKind: a.kind || "note",
         confirmed: !!a.confirmed,
+        resized: !!custom,
       },
       children: [],
     };
@@ -338,7 +341,9 @@ function computeLayout() {
       type: "graph",
       position: { x: p.x, y: p.y },
       data: n.data,
-      style: { width: `${n.w}px` },
+      style: n.kind === "annotation" && annSizes[n.id]
+        ? { width: `${n.w}px`, height: `${n.h}px` }
+        : { width: `${n.w}px` },
       draggable: false,
       connectable: false,
       selectable: false,
@@ -454,6 +459,39 @@ function onOpenAnnotation(data) {
   annotShow.value = true;
 }
 
+// 批注便利贴手动拖拽调整尺寸：按节点 id 存宽高，持久化到本地，折叠/展开后保持
+const annSizes = reactive({});
+const ANN_MIN_W = 200;
+const ANN_MIN_H = 90;
+const ANN_MAX_W = 760;
+const ANN_MAX_H = 900;
+function annSizeKey() {
+  return `neo-pm:graph-ann-sizes:${props.projectId}`;
+}
+function loadAnnSizes() {
+  try {
+    const raw = localStorage.getItem(annSizeKey());
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && typeof parsed === "object") {
+      for (const [id, size] of Object.entries(parsed)) {
+        if (size && size.w > 0 && size.h > 0) annSizes[id] = { w: size.w, h: size.h };
+      }
+    }
+  } catch { /* 忽略本地缓存异常 */ }
+}
+function saveAnnSizes() {
+  try { localStorage.setItem(annSizeKey(), JSON.stringify(annSizes)); } catch { /* ignore */ }
+}
+function onAnnotationResize({ id, w, h }) {
+  const key = `ann-${id}`;
+  annSizes[key] = {
+    w: Math.round(Math.min(ANN_MAX_W, Math.max(ANN_MIN_W, w))),
+    h: Math.round(Math.min(ANN_MAX_H, Math.max(ANN_MIN_H, h))),
+  };
+  saveAnnSizes();
+  relayout(false);
+}
+
 const reqShow = ref(false);
 const reqId = ref(null);
 const planShow = ref(false);
@@ -488,6 +526,12 @@ function onToggle(data) {
 
 function expandAll() {
   collapsed.clear();
+  // 全部展开包含批注便利贴：所有带批注的任务都展开其批注节点
+  const walkTasks = (list) => (list || []).forEach((t) => {
+    if ((t.annotations || []).length) expandedAnnots.add(t.id);
+    walkTasks(t.subtasks);
+  });
+  walkTasks(graph.value?.tasks);
   relayout(true);
 }
 
@@ -513,6 +557,7 @@ function collapseAll() {
 }
 
 onMounted(() => {
+  loadAnnSizes();
   loadGraph(true);
 });
 onBeforeUnmount(() => {

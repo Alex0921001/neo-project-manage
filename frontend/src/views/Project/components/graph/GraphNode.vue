@@ -1,5 +1,6 @@
 <template>
   <div
+    ref="rootEl"
     class="gn"
     :class="rootClass"
     :style="toneStyle"
@@ -61,6 +62,7 @@
           <span class="gn-ann-state">{{ data.confirmed ? "已确认" : "待确认" }}</span>
         </div>
       </div>
+      <div class="gn-ann-resize" title="拖动调整便利贴大小" @pointerdown.stop.prevent="startResize"></div>
     </template>
 
     <!-- 需求：点击查看详情 -->
@@ -117,16 +119,63 @@
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { Handle, Position } from "@vue-flow/core";
 
 const props = defineProps({
   data: { type: Object, required: true },
 });
-const emit = defineEmits(["toggle", "annotation", "open-annotation", "open", "open-file"]);
+const emit = defineEmits(["toggle", "annotation", "open-annotation", "resize", "open", "open-file"]);
+const rootEl = ref(null);
 // 任务节点：点击卡片任意处即可展开/收起子任务（与分类/文件夹节点一致，不必点到小按钮）
 function onNodeClick() {
   if (props.data.kind === "task" && props.data.hasChildren) emit("toggle", props.data);
+}
+
+// 批注便利贴右下角拖拽调整尺寸（画布缩放时按比例换算逻辑像素，拖拽过程直接改 DOM，松手回写布局）
+const ANN_MIN_W = 200;
+const ANN_MIN_H = 90;
+const ANN_MAX_W = 760;
+const ANN_MAX_H = 900;
+function startResize(e) {
+  if (props.data.kind !== "annotation") return;
+  const gnEl = rootEl.value;
+  if (!gnEl) return;
+  const nodeEl = gnEl.closest(".vue-flow__node") || gnEl;
+  const rect = gnEl.getBoundingClientRect();
+  const offsetW = gnEl.offsetWidth || rect.width || 1;
+  const scale = rect.width / offsetW || 1;
+  const startW = rect.width / scale;
+  const startH = rect.height / scale;
+  const startX = e.clientX;
+  const startY = e.clientY;
+  let w = Math.round(startW);
+  let h = Math.round(startH);
+
+  gnEl.classList.add("is-resized");
+  const apply = () => {
+    const cw = Math.min(ANN_MAX_W, Math.max(ANN_MIN_W, w));
+    const ch = Math.min(ANN_MAX_H, Math.max(ANN_MIN_H, h));
+    nodeEl.style.width = `${cw}px`;
+    nodeEl.style.height = `${ch}px`;
+  };
+
+  const onMove = (ev) => {
+    w = startW + (ev.clientX - startX) / scale;
+    h = startH + (ev.clientY - startY) / scale;
+    apply();
+  };
+  const onUp = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
+    const cw = Math.round(Math.min(ANN_MAX_W, Math.max(ANN_MIN_W, w)));
+    const ch = Math.round(Math.min(ANN_MAX_H, Math.max(ANN_MIN_H, h)));
+    emit("resize", { id: props.data.id, w: cw, h: ch });
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
 }
 
 const ICONS = {
@@ -147,6 +196,7 @@ const rootClass = computed(() => {
     "is-clickable": ["requirement", "plan", "verification", "file", "folder"].includes(d.kind),
     "is-collapsible": d.kind === "task" && !!d.hasChildren,
     "is-plain": d.kind === "category" && d.key === "files",
+    "is-resized": d.kind === "annotation" && !!d.resized,
     [`ann-kind-${d.annotationKind || "note"}`]: d.kind === "annotation",
     "ann-confirmed": d.kind === "annotation" && !!d.confirmed,
   };
@@ -369,18 +419,23 @@ function kindLabel(k) {
 /* 批注便利贴：与批注面板同色（待确认按类型着色，已确认绿底） */
 .gn-annotation {
   --tone: #ca8a04;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 104px;
   padding: 0;
   border-radius: 10px;
   background: oklch(0.95 0.10 90);
   border: 1px solid rgba(202, 138, 4, 0.26);
   box-shadow: 0 2px 5px rgba(15, 23, 42, 0.10);
 }
+.gn-annotation.is-resized { height: 100%; min-height: 0; }
 .gn-annotation.ann-kind-decision { --tone: #2563eb; background: oklch(0.95 0.09 255); border-color: rgba(37, 99, 235, 0.24); }
 .gn-annotation.ann-kind-risk { --tone: #dc2626; background: oklch(0.95 0.09 25); border-color: rgba(220, 38, 38, 0.24); }
 .gn-annotation.ann-kind-milestone { --tone: #d97706; background: oklch(0.95 0.09 75); border-color: rgba(217, 119, 6, 0.24); }
 .gn-annotation.ann-confirmed { background: oklch(0.93 0.10 145); border-color: rgba(22, 163, 74, 0.28); }
-.gn-ann-body { padding: 9px 12px 7px; cursor: pointer; }
-.gn-ann-content { font-size: 12px; line-height: 1.6; color: #374151; word-break: break-word; overflow-wrap: anywhere; }
+.gn-ann-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 9px 12px 7px; cursor: pointer; }
+.gn-ann-content { flex: 1; min-height: 0; overflow: auto; font-size: 12px; line-height: 1.6; color: #374151; word-break: break-word; overflow-wrap: anywhere; }
 .gn-ann-content :deep(p) { margin: 0 0 4px; }
 .gn-ann-content :deep(p:last-child) { margin-bottom: 0; }
 .gn-ann-content :deep(img) { max-width: 100%; height: auto; }
@@ -388,6 +443,20 @@ function kindLabel(k) {
 .gn-ann-foot { margin-top: 6px; display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: #6b7280; }
 .gn-ann-kind { color: var(--tone); font-weight: 700; }
 .gn-ann-state { color: #6b7280; }
+/* 右下角尺寸拖拽把手 */
+.gn-ann-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  z-index: 2;
+  background: linear-gradient(135deg, transparent 0 46%, rgba(107, 114, 128, 0.55) 46% 54%, transparent 54% 66%, rgba(107, 114, 128, 0.55) 66% 74%, transparent 74%);
+  border-bottom-right-radius: 9px;
+}
+.gn-ann-resize:hover {
+  background: linear-gradient(135deg, transparent 0 46%, rgba(31, 41, 55, 0.85) 46% 54%, transparent 54% 66%, rgba(31, 41, 55, 0.85) 66% 74%, transparent 74%);
+}
 
 /* 需求 / 方案 / 验证 / 文件 / 文件夹 */
 .gn-requirement { --tone: #7c3aed; }
