@@ -236,7 +236,7 @@ const form = ref({ name: "", description: "", priority: "P3", planIds: [] });
 const plans = ref([]);
 async function loadPlans() {
   if (!props.projectId) return;
-  const res = await listPlans(props.projectId, { limit: 100 });
+  const res = await listPlans(props.projectId);
   if (res?.ok) plans.value = res.data.items || [];
 }
 

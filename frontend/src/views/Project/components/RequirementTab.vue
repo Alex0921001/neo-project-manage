@@ -52,15 +52,6 @@
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
       </div>
-      <!-- 分页（超过一页才显示） -->
-      <div v-if="total > pageSize" class="req-pager">
-        <span class="req-pager-count">共 {{ total }} 条</span>
-        <div class="req-pager-btns">
-          <button class="req-pager-btn" :disabled="page <= 1" @click="goPage(page - 1)">‹ 上一页</button>
-          <span class="req-pager-info">{{ page }} / {{ totalPages }}</span>
-          <button class="req-pager-btn" :disabled="page >= totalPages" @click="goPage(page + 1)">下一页 ›</button>
-        </div>
-      </div>
     </div>
 
     <!-- 右键菜单（fixed 定位，随鼠标；打开 / 编辑 / 删除，编辑仅待处理） -->
@@ -95,21 +86,18 @@ function statusKey(s) {
 }
 
 const list = ref([]);
-const total = ref(0);
-const page = ref(1);
-const pageSize = 10;
 const loading = ref(false);
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
 // 区分「搜索/筛选无结果」与「真无数据」的空态（有筛选条件时展示搜索空态，不误报无需求）
 const isFiltered = computed(() => !!props.searchQuery || props.statusQuery !== "全部");
 
 let loadSeq = 0; // 列表加载竞态防护：仅最新一次请求的响应可写入
-async function load(p = page.value, keyword = props.searchQuery, status = props.statusQuery, sort = props.sortQuery) {
+async function load(keyword = props.searchQuery, status = props.statusQuery, sort = props.sortQuery) {
   if (!props.projectId) return;
   const seq = ++loadSeq;
   loading.value = true;
   try {
-    const params = { limit: String(pageSize), offset: String((p - 1) * pageSize) };
+    // 不分页：一次拉取当前筛选条件下的全量需求，直接渲染
+    const params = { all: "1" };
     if (status !== "全部") params.status = status;
     if (keyword.trim()) params.keyword = keyword.trim();
     if (sort && sort !== "default") params.sort = sort;
@@ -117,24 +105,11 @@ async function load(p = page.value, keyword = props.searchQuery, status = props.
     if (seq !== loadSeq) return; // 过期响应丢弃
     if (res?.ok) {
       list.value = res.data.items || [];
-      total.value = res.data.total || 0;
-      page.value = p;
-      // 页码越界回退（如删除后总页数减少）
-      if (page.value > totalPages.value) {
-        page.value = totalPages.value;
-        load(page.value);
-        return;
-      }
       emit("ready");
     }
   } finally {
     if (seq === loadSeq) loading.value = false;
   }
-}
-function goPage(p) {
-  if (p < 1 || p > totalPages.value || p === page.value) return;
-  closeModal(); // 分页重载：关弹窗（导航基准基于旧序列，重载后失效）
-  load(p);
 }
 
 // ===== 详情/编辑弹窗（对齐方案：点击列表行预览，编辑/删除在弹窗内） =====
@@ -146,9 +121,9 @@ const modalId = ref(null); // null = 新建
 const editingFromDetail = ref(false);
 
 // 筛选 / 排序 / 搜索 / 项目切换：任何列表重载都关弹窗（PM 口径），再重新拉取
-watch(() => props.searchQuery, () => { closeModal(); load(1); });
-watch(() => props.statusQuery, () => { closeModal(); load(1); });
-watch(() => props.sortQuery, () => { closeModal(); load(1); });
+watch(() => props.searchQuery, () => { closeModal(); load(); });
+watch(() => props.statusQuery, () => { closeModal(); load(); });
+watch(() => props.sortQuery, () => { closeModal(); load(); });
 // projectId 就绪/变化：关弹窗（避免切项目残留 A 详情）+ 重新拉列表（immediate 覆盖首次挂载，空 id 不发请求）
 watch(() => props.projectId, () => { closeModal(); load(); }, { immediate: true });
 
@@ -184,7 +159,7 @@ function openDetail(r, globalIdx) {
     detailGlobalIndex.value = globalIdx;
   } else {
     const idx = list.value.findIndex((x) => x.id === r.id);
-    detailGlobalIndex.value = idx >= 0 ? (page.value - 1) * pageSize + idx : 0;
+    detailGlobalIndex.value = idx >= 0 ? idx : 0;
   }
 }
 
@@ -264,11 +239,8 @@ function reopenDetail(id) {
 async function doNavigate(delta) {
   const target = detailGlobalIndex.value + delta;
   if (target < 0) { toast("到顶了！", "warn"); return; }
-  if (target >= total.value) { toast("到底了！", "warn"); return; }
-  const targetPage = Math.floor(target / pageSize) + 1;
-  const inPage = target % pageSize;
-  if (targetPage !== page.value) await load(targetPage); // 跨页补拉，load 更新 list/page
-  const item = list.value[inPage];
+  if (target >= list.value.length) { toast("到底了！", "warn"); return; }
+  const item = list.value[target];
   if (!item) return;
   openDetail(item, target);
 }

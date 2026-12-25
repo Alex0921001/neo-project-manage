@@ -40,15 +40,6 @@
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
       </div>
-      <!-- 分页（每页 10 条，超过一页才显示） -->
-      <div v-if="total > PAGE_SIZE" class="plan-pager">
-        <span class="plan-pager-count">共 {{ total }} 条</span>
-        <div class="plan-pager-btns">
-          <button class="plan-pager-btn" :disabled="page <= 1" @click="goPage(page - 1)">‹ 上一页</button>
-          <span class="plan-pager-info">{{ page }} / {{ totalPages }}</span>
-          <button class="plan-pager-btn" :disabled="page >= totalPages" @click="goPage(page + 1)">下一页 ›</button>
-        </div>
-      </div>
     </div>
 
     <!-- 右键菜单（fixed 定位，随鼠标；打开/克隆/编辑/删除/转任务，状态规则与详情一致，克隆无限制） -->
@@ -103,10 +94,7 @@ const props = defineProps({
 });
 const emit = defineEmits(["changed", "jump-task", "ready"]);
 
-const PAGE_SIZE = 10;
 const plans = ref([]);
-const total = ref(0);
-const page = ref(1);
 const loading = ref(false);
 // 详情内克隆：先关闭详情弹窗，再打开预填充的新建编辑弹窗
 // （show 经历 false→true 完整链路，与右击克隆行为完全一致；同 tick 替换 show 会被 Vue 合并，弹窗不会重开）
@@ -222,18 +210,18 @@ async function ctxConvert() {
 onMounted(() => window.addEventListener("click", closeCtx));
 onBeforeUnmount(() => window.removeEventListener("click", closeCtx));
 
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
 const selectedCount = computed(() => selectedMap.value.size);
 // 对比数据：从跨页 Map 取完整方案（不依赖当前页）
 const comparePlans = computed(() => [...selectedMap.value.values()].slice(0, 2));
 
 let loadSeq = 0; // 列表加载竞态防护：仅最新一次请求的响应可写入
-async function load(p = page.value, keyword = props.searchQuery, status = props.statusQuery, sort = props.sortQuery) {
+async function load(keyword = props.searchQuery, status = props.statusQuery, sort = props.sortQuery) {
   if (!props.projectId) return;
   const seq = ++loadSeq;
   loading.value = true;
   try {
-    const params = { limit: PAGE_SIZE, offset: (p - 1) * PAGE_SIZE };
+    // 不分页：一次拉取当前筛选条件下的全量方案，直接渲染
+    const params = {};
     if (keyword.trim()) params.keyword = keyword.trim();
     if (status && status !== "全部") params.status = status;
     if (sort && sort !== "default") params.sort = sort;
@@ -241,20 +229,12 @@ async function load(p = page.value, keyword = props.searchQuery, status = props.
     if (seq !== loadSeq) return; // 过期响应丢弃
     if (res?.ok) {
       plans.value = res.data.items || [];
-      total.value = res.data.total || 0;
-      page.value = p;
-      // 同步当前页勾选方案的实时数据（跨页项保留不动）
+      // 同步勾选方案的实时数据（对比弹窗用）
       const m = new Map(selectedMap.value);
       for (const pl of plans.value) {
         if (m.has(pl.id)) m.set(pl.id, { ...m.get(pl.id), ...pl });
       }
       selectedMap.value = m;
-      // 页码越界回退（如删除后总页数减少）
-      if (page.value > totalPages.value) {
-        page.value = totalPages.value;
-        load(page.value, keyword, status);
-        return;
-      }
       emit("ready");
     } else {
       toast(res?.error || "加载方案失败", "error");
@@ -264,16 +244,10 @@ async function load(p = page.value, keyword = props.searchQuery, status = props.
   }
 }
 
-function goPage(p) {
-  if (p < 1 || p > totalPages.value || p === page.value) return;
-  closeModal(); // 分页重载：关弹窗（导航基准基于旧序列，重载后失效）
-  load(p);
-}
-
 // 筛选 / 搜索变化：任何列表重载都关弹窗（PM 口径），再重新拉取
-watch(() => props.searchQuery, () => { closeModal(); load(1); });
-watch(() => props.statusQuery, () => { closeModal(); load(1); });
-watch(() => props.sortQuery, () => { closeModal(); load(1); });
+watch(() => props.searchQuery, () => { closeModal(); load(); });
+watch(() => props.statusQuery, () => { closeModal(); load(); });
+watch(() => props.sortQuery, () => { closeModal(); load(); });
 
 function toggleSelect(pl) {
   const m = new Map(selectedMap.value);
@@ -295,7 +269,7 @@ function openDetail(pl, globalIdx) {
     detailGlobalIndex.value = globalIdx;
   } else {
     const idx = plans.value.findIndex((x) => x.id === pl.id);
-    detailGlobalIndex.value = idx >= 0 ? (page.value - 1) * PAGE_SIZE + idx : 0;
+    detailGlobalIndex.value = idx >= 0 ? idx : 0;
   }
 }
 function openCreate() {
@@ -342,11 +316,8 @@ async function onNavigate(delta) {
 async function doNavigate(delta) {
   const target = detailGlobalIndex.value + delta;
   if (target < 0) { toast("到顶了！", "warn"); return; }
-  if (target >= total.value) { toast("到底了！", "warn"); return; }
-  const targetPage = Math.floor(target / PAGE_SIZE) + 1;
-  const inPage = target % PAGE_SIZE;
-  if (targetPage !== page.value) await load(targetPage); // 跨页补拉，load 更新 plans/page
-  const item = plans.value[inPage];
+  if (target >= plans.value.length) { toast("到底了！", "warn"); return; }
+  const item = plans.value[target];
   if (!item) return;
   openDetail(item, target);
 }

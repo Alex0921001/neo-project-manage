@@ -668,7 +668,7 @@ const submitErr = ref(false);
 const plans = ref([]);
 async function loadPlans() {
   if (!props.projectId) return;
-  const res = await listPlans(props.projectId, { limit: 100 });
+  const res = await listPlans(props.projectId);
  if (res?.ok) plans.value = (res.data.items || []).filter((p) => p.status === "已采纳"); // 仅已采纳方案可挂载
 }
 // 打开任务表单弹窗时预加载方案选项（关联方案多选数据源）

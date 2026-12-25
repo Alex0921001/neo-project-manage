@@ -16,14 +16,17 @@
 export function registerVerificationsRoutes(app, data) {
   app.get("/api/projects/:projectId/verifications", (c) => {
     try {
+      const q = c.req.query();
+      const all = q.all === "1" || q.all === "true";
       return c.json({
         ok: true,
         data: data.listVerifications(c.req.param("projectId"), {
-          page: Number(c.req.query("page")) || 1,
-          pageSize: Number(c.req.query("pageSize")) || 20,
-          keyword: c.req.query("keyword") || undefined,
-          planId: c.req.query("planId") || undefined,
-          taskId: c.req.query("taskId") || undefined,
+          all,
+          page: Number(q.page) || 1,
+          pageSize: all ? undefined : Number(q.pageSize) || 20,
+          keyword: q.keyword || undefined,
+          planId: q.planId || undefined,
+          taskId: q.taskId || undefined,
         }),
       });
     } catch (e) {

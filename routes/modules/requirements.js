@@ -14,13 +14,14 @@ export function registerRequirementsRoutes(app, data) {
   app.get("/api/projects/:projectId/requirements", (c) => {
     try {
       const q = c.req.query();
-      const limit = q.limit ? Math.min(Math.max(parseInt(q.limit) || 50, 1), 100) : 50;
+      const all = q.all === "1" || q.all === "true";
+      const limit = all ? undefined : q.limit ? Math.min(Math.max(parseInt(q.limit) || 50, 1), 100) : 50;
       const offset = q.offset ? Math.max(parseInt(q.offset) || 0, 0) : 0;
       const status = q.status ? String(q.status).trim() : undefined;
       const keyword = q.keyword ? String(q.keyword).trim() : undefined;
       const id = q.id ? String(q.id).trim() : undefined;
       const sort = q.sort ? String(q.sort).trim() : undefined;
-      return c.json({ ok: true, data: data.listRequirements(c.req.param("projectId"), { limit, offset, status, keyword, id, sort }) });
+      return c.json({ ok: true, data: data.listRequirements(c.req.param("projectId"), { all, limit, offset, status, keyword, id, sort }) });
     } catch (e) {
       return c.json({ ok: false, error: e.message }, 400);
     }

@@ -44,16 +44,6 @@
         </div>
       </div>
     </div>
-    <div v-if="total > pageSize" class="vtab-pager">
-      <el-pagination
-        v-model:current-page="page"
-        :page-size="pageSize"
-        :total="total"
-        layout="prev, pager, next"
-        background
-        small
-      />
-    </div>
 
     <!-- 新建 / 编辑验证（公共 FormDialog）：名称 + 关联任务 + 备注（自适应填充） -->
     <FormDialog
@@ -163,9 +153,6 @@ const emit = defineEmits(["changed", "ready"]);
 
 // ===== 卡片列表 =====
 const items = ref([]);
-const total = ref(0);
-const page = ref(1);
-const pageSize = 20;
 const loading = ref(false);
 const summaryDone = computed(() => items.value.reduce((n, v) => n + v.progress.done, 0));
 const summaryTotal = computed(() => items.value.reduce((n, v) => n + v.progress.total, 0));
@@ -185,7 +172,8 @@ async function load() {
   if (!props.projectId) return; // 项目对象未就绪（刷新恢复 tab 的瞬态）不发请求
   const seq = ++loadSeq;
   loading.value = true;
-  const params = { page: page.value, pageSize };
+  // 不分页：一次拉取当前筛选条件下的全量验证卡
+  const params = { all: "1" };
   if (props.searchQuery.trim()) params.keyword = props.searchQuery.trim();
   if (props.planFilter.length) params.planId = props.planFilter[0];
   if (props.taskFilter.length) params.taskId = props.taskFilter[0];
@@ -193,13 +181,9 @@ async function load() {
   loading.value = false;
   if (seq !== loadSeq || !res?.ok) return;
   items.value = res.data.items || [];
-  total.value = res.data.total || 0;
-  // 当前页超出总页数（删除后）回退一页
-  if (!items.value.length && page.value > 1) { page.value = Math.max(1, Math.ceil(total.value / pageSize)); }
   emit("ready");
 }
-watch(() => [props.projectId, props.searchQuery, props.planFilter, props.taskFilter], () => { page.value = 1; load(); }, { immediate: true });
-watch(page, load);
+watch(() => [props.projectId, props.searchQuery, props.planFilter, props.taskFilter], () => { load(); }, { immediate: true });
 
 // ===== 新建 / 编辑（公共 FormDialog）=====
 const formShow = ref(false);
@@ -216,7 +200,7 @@ async function loadTasks() {
 // 关联方案数据源（新建/编辑弹窗）
 const plans = ref([]);
 async function loadPlans() {
-  const res = await listPlans(props.projectId, { limit: 100 });
+  const res = await listPlans(props.projectId);
   if (res?.ok) plans.value = res.data.items || [];
 }
 

@@ -267,7 +267,7 @@ const requirements = ref([]);
 const editRequirementIds = ref([]);
 async function loadRequirements() {
   if (!props.projectId) return;
-  const res = await listRequirements(props.projectId, { limit: 100 });
+  const res = await listRequirements(props.projectId, { all: "1" });
   if (res?.ok) requirements.value = res.data.items || [];
 }
 
