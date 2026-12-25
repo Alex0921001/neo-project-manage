@@ -9,6 +9,8 @@
     :default-height="640"
     :min-width="760"
     :min-height="480"
+    :clear-screen="mode === 'read'"
+    @clear-screen="paperShow = true"
   >
     <!-- 模式切换说明：read = 阅读（7:3 左右分栏 + 评论）；edit = 编辑（纯编辑器，评论栏隐藏） -->
     <!-- ===== 阅读模式 ===== -->
@@ -177,6 +179,14 @@
     <el-image-viewer v-if="viewerVisible" :url-list="[viewerSrc]" @close="viewerVisible = false" />
   </FloatPanel>
 
+  <!-- 清屏阅读：整视口白纸，仅标题 + 详情；ESC 退回普通弹窗 -->
+  <PaperReader
+    :show="paperShow"
+    :title="plan?.title || '方案'"
+    :content="plan?.content || ''"
+    @update:show="paperShow = $event"
+  />
+
   <!-- 关联需求详情弹窗（层叠打开，多实例并存：本实例仅展示由本方案打开的需求，异步加载避免循环依赖）
     v-if 按需挂载：本弹窗与 RequirementModal 互相异步引用，若常挂载会形成 PlanModal→ReqModal→PlanModal→…
     的无限组件实例递归，页面一挂载即卡死渲染进程（V2.6.6 回归，已修复） -->
@@ -205,6 +215,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, defineAsyncComponent } from "vue";
 import FloatPanel from "../../../components/FloatPanel.vue";
+import PaperReader from "../../../components/PaperReader.vue";
 import { confirmDialog } from "../../../utils/confirm.js";
 import { apiUpload } from "../../../api/upload.js";
 import { listPlans, getPlan, createPlan, updatePlan, deletePlan, convertPlan, importPlanFile } from "../../../api/modules/plan.js";
@@ -237,6 +248,7 @@ const editorComp = createRichEditor();
 const { viewerVisible, viewerSrc, onRichClick } = useRichImagePreview();
 
 const plan = ref(null);
+const paperShow = ref(false);
 const commentPanel = ref(null); // 公共评论面板（数据内聚）
 const statusVal = ref("草稿");
 const statusSaving = ref(false);
@@ -587,6 +599,7 @@ async function confirmConvert() {
 
 // 打开时：初始化编辑字段 + 加载详情；planId 变化刷新
 watch(() => props.show, (v) => {
+  if (!v) paperShow.value = false;
   if (v) {
     initEdit();
     loadDetail();

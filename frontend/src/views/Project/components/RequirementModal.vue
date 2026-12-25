@@ -9,6 +9,8 @@
     :default-height="600"
     :min-width="700"
     :min-height="440"
+    :clear-screen="mode === 'read'"
+    @clear-screen="paperShow = true"
   >
     <!-- ===== 阅读模式：7:3 左内容 + 右关联方案（无评论栏） ===== -->
     <template v-if="mode === 'read'">
@@ -142,6 +144,14 @@
     <el-image-viewer v-if="viewerVisible" :url-list="[viewerSrc]" @close="viewerVisible = false" />
   </FloatPanel>
 
+  <!-- 清屏阅读：整视口白纸，仅标题 + 详情；ESC 退回普通弹窗 -->
+  <PaperReader
+    :show="paperShow"
+    :title="req?.name || '需求'"
+    :content="req?.description || ''"
+    @update:show="paperShow = $event"
+  />
+
   <!-- 关联方案详情弹窗（层叠打开，多实例并存：异步加载避免循环依赖）
     v-if 按需挂载：与 PlanModal 互相异步引用，常挂载会形成无限组件实例递归导致页面卡死 -->
   <PlanModalAsync
@@ -169,6 +179,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, defineAsyncComponent } from "vue";
 import FloatPanel from "../../../components/FloatPanel.vue";
+import PaperReader from "../../../components/PaperReader.vue";
 import { confirmDialog } from "../../../utils/confirm.js";
 import { listPlans, getPlan } from "../../../api/modules/plan.js";
 import { listRequirements, getRequirement, createRequirement, updateRequirement, updateRequirementStatus, deleteRequirement } from "../../../api/modules/requirement.js";
@@ -200,6 +211,9 @@ const { viewerVisible, viewerSrc, onRichClick } = useRichImagePreview();
 const PRIORITY_OPTIONS = ["P0", "P1", "P2", "P3", "P4", "P5"];
 
 const mode = ref(props.mode);
+const paperShow = ref(false);
+// 关闭普通弹窗时一并收掉清屏阅读，避免下次打开残留
+watch(() => props.show, (v) => { if (!v) paperShow.value = false; });
 // 当前需求 id（新建保存后内部推进；props.requirementId 只作初始/父级更新来源）
 const currentId = ref(props.requirementId);
 const req = ref(null);

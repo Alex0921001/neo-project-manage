@@ -1095,6 +1095,7 @@ defineExpose({ openAdd, scrollToTaskById, scrollToAnnotation, scrollToAnnotation
   position: relative;
   display: flex; gap: 16px;
   align-items: flex-start;
+  flex: 1 0 auto;
 }
 .task-tab-list {
   position: relative;
@@ -1102,6 +1103,9 @@ defineExpose({ openAdd, scrollToTaskById, scrollToAnnotation, scrollToAnnotation
   flex: 1; min-width: 0;
   min-height: 200px;
   padding-right: 4px;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
 }
 
 /* 里程碑步骤图容器：任务列表上方，底部留白与列表隔开 */

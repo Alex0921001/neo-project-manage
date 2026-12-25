@@ -18,6 +18,10 @@
         @dblclick="toggleFullscreen"
       >
         <span class="float-panel-title">{{ title }}</span>
+        <!-- 清屏阅读：仅在需求/方案详情传入 clearScreen 时展示 -->
+        <button v-if="clearScreen" class="float-panel-fs" title="清屏阅读" @mousedown.stop @click.stop="emit('clear-screen')">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h20v16H2z"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>
+        </button>
         <!-- 全屏/还原切换（关闭按钮左侧） -->
         <button class="float-panel-fs" :title="fullscreen ? '还原' : '全屏'" @mousedown.stop @click.stop="toggleFullscreen">
           <svg v-if="!fullscreen" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
@@ -68,8 +72,10 @@ const props = defineProps({
   // top-layer 模式：进浏览器顶层渲染，永不被其他面板盖住（Popover API，Chromium 114+；
   // 旧内核降级为普通 z-index 路径）。适用于子弹窗（如版本历史）需要始终盖住父面板的场景
   topLayer: { type: Boolean, default: false },
+  // 是否在标题栏展示「清屏阅读」按钮（需求/方案详情专用）
+  clearScreen: { type: Boolean, default: false },
 });
-const emit = defineEmits(["update:modelValue", "close", "resize"]);
+const emit = defineEmits(["update:modelValue", "close", "resize", "clear-screen"]);
 
 const pos = ref({ x: 0, y: 0 });
 const size = ref({ w: props.defaultWidth, h: props.defaultHeight });
