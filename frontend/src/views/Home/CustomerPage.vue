@@ -28,7 +28,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="c in filtered" :key="c.id">
+          <tr v-for="c in filtered" :key="c.id" class="cust-row" @click="openDetail(c)">
             <td class="col-name">
               <span class="cust-name">{{ c.name }}</span>
             </td>
@@ -38,21 +38,21 @@
               <span v-else class="muted">-</span>
             </td>
             <td class="col-stats">
-              <button class="stat-chip" :class="{ zero: !c.fileCount }" title="查看文件" @click="openFiles(c)">
+              <button class="stat-chip" :class="{ zero: !c.fileCount }" title="查看文件" @click.stop="openDetail(c, 'files')">
                 文件 <b>{{ c.fileCount }}</b>
               </button>
-              <button class="stat-chip" :class="{ zero: !c.noteCount }" title="查看备注" @click="openNotes(c)">
+              <button class="stat-chip" :class="{ zero: !c.noteCount }" title="查看备注" @click.stop="openDetail(c, 'notes')">
                 备注 <b>{{ c.noteCount }}</b>
               </button>
-              <button class="stat-chip" :class="{ zero: !c.projectCount }" title="查看项目" @click="openProjects(c)">
+              <button class="stat-chip" :class="{ zero: !c.projectCount }" title="查看项目" @click.stop="openDetail(c, 'projects')">
                 项目 <b>{{ c.projectCount }}</b>
               </button>
             </td>
             <td class="col-ops">
-              <button class="op-btn" title="编辑" @click="openEdit(c)">
+              <button class="op-btn" title="编辑" @click.stop="openEdit(c)">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
               </button>
-              <button class="op-btn danger" title="删除" @click="askDelete(c)">
+              <button class="op-btn danger" title="删除" @click.stop="askDelete(c)">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
               </button>
             </td>
@@ -90,12 +90,14 @@
       </el-form-item>
     </FormDialog>
 
-    <!-- 文件数弹窗 -->
-    <CustomerFilesModal v-model="filesShow" :customer="active" />
-    <!-- 备注数弹窗（便利贴） -->
-    <CustomerNotesModal v-model="notesShow" :customer="active" @count-change="onNoteCountChange" />
-    <!-- 项目数弹窗（时间轴） -->
-    <CustomerProjectsModal v-model="projectsShow" :customer="active" @open-project="$emit('open-project', $event)" />
+    <!-- 客户明细弹窗（基础信息 + 文件/备注/项目 tab）；行点击与统计标签共用 -->
+    <CustomerDetailModal
+      v-model="detailShow"
+      :customer="active"
+      :initial-tab="detailTab"
+      @open-project="$emit('open-project', $event)"
+      @count-change="onDetailCountChange"
+    />
   </div>
 </template>
 
@@ -105,9 +107,7 @@ import { listCustomers, createCustomer, updateCustomer, deleteCustomer } from ".
 import { toast } from "../../toast.js";
 import { confirmDialog } from "../../utils/confirm.js";
 import FormDialog from "../../components/FormDialog.vue";
-import CustomerFilesModal from "./components/CustomerFilesModal.vue";
-import CustomerNotesModal from "./components/CustomerNotesModal.vue";
-import CustomerProjectsModal from "./components/CustomerProjectsModal.vue";
+import CustomerDetailModal from "./components/CustomerDetailModal.vue";
 
 const emit = defineEmits(["open-project", "count-change"]);
 
@@ -207,20 +207,21 @@ async function askDelete(c) {
   }
 }
 
-// ===== 三个统计弹窗 =====
+// ===== 客户明细弹窗：行点击默认进文件 tab，统计标签进各自 tab =====
 const active = ref(null);
-const filesShow = ref(false);
-const notesShow = ref(false);
-const projectsShow = ref(false);
+const detailShow = ref(false);
+const detailTab = ref("files");
 
-function openFiles(c) { active.value = c; filesShow.value = true; }
-function openNotes(c) { active.value = c; notesShow.value = true; }
-function openProjects(c) { active.value = c; projectsShow.value = true; }
+function openDetail(c, tab = "files") {
+  active.value = c;
+  detailTab.value = tab;
+  detailShow.value = true;
+}
 
-// 备注弹窗内增删后回写表格计数
-function onNoteCountChange({ customerId, count }) {
+// 明细弹窗内文件/备注/项目数变化后回写表格对应行
+function onDetailCountChange({ customerId, field, count }) {
   const target = list.value.find((x) => x.id === customerId);
-  if (target) target.noteCount = count;
+  if (target && field) target[field] = count;
 }
 
 watch(keyword, () => { /* computed 已响应，保留占位便于后续加节流 */ });

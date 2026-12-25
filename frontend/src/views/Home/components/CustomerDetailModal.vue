@@ -80,8 +80,10 @@ const props = defineProps({
   modelValue: { type: Boolean, default: false },
   // 允许只传 { id, name } 等基础字段，弹窗打开后会补全统计与创建时间
   customer: { type: Object, default: null },
+  // 打开时定位的 tab：files / notes / projects
+  initialTab: { type: String, default: "files" },
 });
-const emit = defineEmits(["update:modelValue", "open-project"]);
+const emit = defineEmits(["update:modelValue", "open-project", "count-change"]);
 
 const tab = ref("files");
 // 详情：打开时先用传入值占位，再拉取完整信息（含统计计数）
@@ -105,7 +107,7 @@ watch(
   () => props.modelValue,
   (v) => {
     if (!v) return;
-    tab.value = "files";
+    tab.value = ["files", "notes", "projects"].includes(props.initialTab) ? props.initialTab : "files";
     detail.value = { ...(props.customer || {}) };
     reloadDetail();
   }
@@ -113,14 +115,17 @@ watch(
 
 function onFileCountChange(count) {
   detail.value = { ...display.value, fileCount: count };
+  emit("count-change", { customerId: display.value.id, field: "fileCount", count });
 }
 function onNoteCountChange(payload) {
   if (!payload || payload.customerId !== display.value.id) return;
   detail.value = { ...display.value, noteCount: payload.count };
+  emit("count-change", { customerId: display.value.id, field: "noteCount", count: payload.count });
 }
 function onProjectCountChange(payload) {
   if (!payload || payload.customerId !== display.value.id) return;
   detail.value = { ...display.value, projectCount: payload.count };
+  emit("count-change", { customerId: display.value.id, field: "projectCount", count: payload.count });
 }
 
 function onOpenProject(id) {
