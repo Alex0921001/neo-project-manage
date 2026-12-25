@@ -1019,7 +1019,8 @@ async function onConfirm(e) {
 
 /* ===== Tab 区 ===== */
 .tab-section {
-  flex-shrink: 0;
+  /* 向上撑满详情滚动容器的剩余高度；内容超出时随内容自然变长 */
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   background: var(--bg-card);
@@ -1320,9 +1321,17 @@ async function onConfirm(e) {
 .task-search-clear:hover { background: var(--border); color: var(--text); }
 
 .tab-content {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
   padding: 20px;
   background: var(--bg-card);
   min-height: 300px;
+}
+/* 各 tab 根节点拉满白板高度，内部空态/列表自行撑开 */
+.tab-content > * {
+  flex: 1 0 auto;
+  margin-bottom: 0;
 }
 .task-calendar-tab {
   height: 620px; /* 固定高度：日历 tab 的 CalendarWidget 是 flex 布局（.cal-widget flex:1），需要父容器有确定高度才能铺满 */

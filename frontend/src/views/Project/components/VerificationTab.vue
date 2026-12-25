@@ -1,7 +1,7 @@
 <template>
   <div class="vtab">
     <!-- ===== 卡片列表页 ===== -->
-    <div class="vtab-cards">
+    <div class="vtab-cards" :class="{ 'is-empty': !loading && !items.length }">
       <div v-if="loading" class="vempty">加载中…</div>
       <div v-else-if="!items.length" class="vempty">
         <div class="vempty-deco">
@@ -422,6 +422,11 @@ defineExpose({ reload: load, openCreate, openCategoryManager, openDetailById });
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 12px;
   align-content: start;
+}
+/* 无验证卡时空态铺满剩余高度 */
+.vtab-cards.is-empty {
+  align-content: stretch;
+  grid-template-rows: 1fr;
 }
 .vcard {
   position: relative;

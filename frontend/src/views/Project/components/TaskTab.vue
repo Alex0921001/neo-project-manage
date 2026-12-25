@@ -1073,7 +1073,7 @@ defineExpose({ openAdd, scrollToTaskById, scrollToAnnotation, scrollToAnnotation
 <style scoped>
 .area-section {
   display: flex; flex-direction: column;
-  margin-bottom: 24px;
+  margin-bottom: 0;
 }
 
 /* 任务弹窗：body 内边距加大（H） */
@@ -1115,6 +1115,7 @@ defineExpose({ openAdd, scrollToTaskById, scrollToAnnotation, scrollToAnnotation
 
 /* 空态：与备注对齐 */
 .tasks-empty {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;

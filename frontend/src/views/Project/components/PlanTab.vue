@@ -428,6 +428,7 @@ watch(() => props.projectId, () => { closeModal(); load(); }, { immediate: true 
 }
 /* ===== 空态（对齐备注页） ===== */
 .plans-empty {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;

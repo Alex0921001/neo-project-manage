@@ -335,6 +335,7 @@ defineExpose({ openCreate, load, openDetailById });
 
 /* ===== 空态（对齐方案/任务：图标 + 文案 + 添加按钮） ===== */
 .reqs-empty {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;

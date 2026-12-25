@@ -199,7 +199,7 @@ defineExpose({ openAdd: startAdd, reload: load });
 
 <style scoped>
 .area-section {
-  margin-bottom: 24px;
+  margin-bottom: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;

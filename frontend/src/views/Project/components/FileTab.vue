@@ -1109,7 +1109,11 @@ function setSearch(v) {
 </script>
 
 <style scoped>
-.area-section { margin-bottom: 24px; }
+.area-section {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0;
+}
 
 /* 工具栏 */
 .ft-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
@@ -1117,7 +1121,8 @@ function setSearch(v) {
 .ft-body {
   display: flex;
   align-items: stretch;
-  height: calc(100vh - 340px);
+  flex: 1;
+  height: auto;
   min-height: 360px;
 }
 .ft-sidebar {
