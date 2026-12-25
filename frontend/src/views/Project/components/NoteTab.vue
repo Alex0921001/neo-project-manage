@@ -327,6 +327,15 @@ defineExpose({ openAdd: startAdd, reload: load });
   color: var(--text);
   letter-spacing: 0.005em;
 }
+/* 备注卡内图片放大展示：不再受全局富文本缩略图（250×150）限制，点击仍可全屏查看 */
+.note-content :deep(img) {
+  max-width: 100%;
+  max-height: 520px;
+  width: auto;
+  height: auto;
+  display: block;
+  margin: 4px 0;
+}
 
 .note-bottom {
   display: flex;
