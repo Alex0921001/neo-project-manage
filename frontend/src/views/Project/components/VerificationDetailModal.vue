@@ -76,15 +76,28 @@
                   class="vitem-assertion-summary"
                   :title="it.instruction || ''"
                 >{{ assertionSummary(it.instruction) || "无效断言定义" }}</span>
-                <span class="vitem-content" :class="{ done: it.status }">{{ it.content }}</span>
+                <span
+                  class="vitem-content"
+                  :class="{ done: it.status, 'has-comment': !!it.comment }"
+                  :title="it.comment ? (expandedComments.has(it.id) ? '点击收起评论' : '点击展开评论') : ''"
+                  @click="it.comment && toggleComment(it.id)"
+                >{{ it.content }}</span>
                 <span v-if="it.note" class="vitem-note" :title="it.note">备注: {{ it.note }}</span>
                 <span v-if="it.status && it.checkedAt" class="vitem-time">{{ fmtTime(it.checkedAt) }}<template v-if="it.evidence"> · {{ it.evidence.runner }}</template></span>
                 <span class="vitem-ops">
+                  <button
+                    class="vitem-op vitem-op-comment"
+                    :class="{ 'has-comment': !!it.comment }"
+                    :title="it.comment ? '编辑评论/不通过理由' : '添加评论/不通过理由'"
+                    @click.stop="openCommentEditor(it)"
+                  >
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                  </button>
                   <button class="vitem-op" title="编辑" @click="startEdit(it)">
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                   </button>
                   <button class="vitem-op vitem-op-danger" title="删除" @click="askDeleteItem(it)">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"/></svg>
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
                   </button>
                 </span>
                 <div v-if="it.kind === 'agent' && it.instruction" class="vitem-instruction" :title="it.instruction">▸ 指令：{{ it.instruction }}</div>
@@ -105,6 +118,27 @@
                       <div v-if="it.evidence.detail" class="vitem-vep-row"><span class="vitem-vep-label">detail：</span><code>{{ it.evidence.detail }}</code></div>
                     </div>
                   </el-popover>
+                </div>
+                <!-- 验证项评论：有评论时点击内容行展开/收起；此处为展开后的具体内容 -->
+                <div v-if="it.comment && expandedComments.has(it.id) && commentEditId !== it.id" class="vitem-comment-box" @click.stop>
+                  <span class="vitem-comment-box-label">评论</span>
+                  <span class="vitem-comment-box-text">{{ it.comment }}</span>
+                </div>
+                <!-- 评论编辑区 -->
+                <div v-if="commentEditId === it.id" class="vitem-comment-edit" @click.stop>
+                  <textarea
+                    v-model="commentDraft"
+                    class="vitem-comment-input"
+                    rows="2"
+                    placeholder="填写验证不通过的理由或补充说明（Ctrl + Enter 保存，Esc 取消）"
+                    @keydown.ctrl.enter.prevent="saveComment(it)"
+                    @keydown.meta.enter.prevent="saveComment(it)"
+                    @keydown.esc.stop="cancelComment"
+                  ></textarea>
+                  <div class="vitem-comment-ops">
+                    <button class="vitem-op" @click="cancelComment">取消</button>
+                    <button class="vitem-op vitem-op-save" :disabled="commentSaving" @click="saveComment(it)">保存</button>
+                  </div>
                 </div>
               </template>
             </div>
@@ -206,6 +240,11 @@ const detailView = computed(() => {
 const draft = ref("");
 const draftCategory = ref("功能验证");
 const editingId = ref("");
+// 验证项评论编辑/展开状态
+const commentEditId = ref("");
+const commentDraft = ref("");
+const commentSaving = ref(false);
+const expandedComments = ref(new Set());
 const editDraft = ref("");
 const editInstruction = ref("");
 const draftKind = ref("human");
@@ -255,6 +294,9 @@ watch(
   ([show]) => {
     if (!show || !props.verification?.id) return;
     foldedGroups.value = new Set();
+    expandedComments.value = new Set();
+    commentEditId.value = "";
+    commentDraft.value = "";
     editingId.value = "";
     detailItems.value = [];
     loaded.value = false;
@@ -374,6 +416,49 @@ function cancelEdit() {
   editingId.value = "";
   editDraft.value = "";
   editInstruction.value = "";
+}
+
+// ===== 验证项评论（不通过理由/补充说明） =====
+function toggleComment(id) {
+  const next = new Set(expandedComments.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  expandedComments.value = next;
+}
+function openCommentEditor(it) {
+  if (commentEditId.value === it.id) {
+    cancelComment();
+    return;
+  }
+  // 同时只保留一个编辑区
+  commentEditId.value = it.id;
+  commentDraft.value = it.comment || "";
+}
+function cancelComment() {
+  commentEditId.value = "";
+  commentDraft.value = "";
+}
+async function saveComment(it) {
+  if (commentSaving.value) return;
+  const text = commentDraft.value.trim();
+  commentSaving.value = true;
+  const res = await updateVerificationItem(props.projectId, it.id, { comment: text }, { silent: true });
+  commentSaving.value = false;
+  if (res?.ok) {
+    Object.assign(it, res.data || {});
+    it.comment = text;
+    commentEditId.value = "";
+    commentDraft.value = "";
+    if (text) {
+      const next = new Set(expandedComments.value);
+      next.add(it.id);
+      expandedComments.value = next;
+    }
+    toast(text ? "评论已保存" : "评论已清除");
+    emit("changed");
+  } else {
+    toast(res?.error || "评论保存失败", "error");
+  }
 }
 async function saveEdit(it) {
   const content = editDraft.value.trim();
@@ -622,6 +707,72 @@ async function askDeleteItem(it) {
 }
 .vitem-op:hover { color: var(--text); background: var(--bg-hover); }
 .vitem-op-danger:hover { color: var(--status-delay-text); }
+/* 验证项评论：有评论时内容行可点击展开，评论按钮常显 */
+.vitem-content.has-comment {
+  cursor: pointer;
+  border-bottom: 1px dashed var(--border);
+}
+.vitem-content.has-comment:hover { color: var(--accent); }
+.vitem-op-comment.has-comment {
+  visibility: visible;
+  color: var(--accent);
+}
+.vitem-op-save {
+  color: var(--accent);
+  font-weight: 600;
+}
+.vitem-comment-box {
+  flex-basis: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  background: var(--accent-subtle);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  box-sizing: border-box;
+}
+.vitem-comment-box-label {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-card);
+}
+.vitem-comment-box-text { flex: 1; min-width: 0; }
+.vitem-comment-edit {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+}
+.vitem-comment-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+  font-family: inherit;
+  resize: vertical;
+  outline: none;
+}
+.vitem-comment-input:focus { border-color: var(--accent); }
+.vitem-comment-ops {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
 .vitem-edit {
   flex: 1;
   min-width: 0;

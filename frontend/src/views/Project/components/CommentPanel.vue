@@ -130,13 +130,13 @@ let resizing = false;
 function onResizeStart(e) {
   e.preventDefault();
   resizing = true;
+  const startRight = panelEl.value.getBoundingClientRect().right;
   panelEl.value.setPointerCapture?.(e.pointerId);
   panelEl.value.dataset.dragging = "1";
   const move = (ev) => {
     if (!resizing) return;
-    // 拖拽柄在面板左缘：鼠标左移 = 面板变宽
-    const rect = panelEl.value.getBoundingClientRect();
-    const next = Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, Math.round(rect.right - ev.clientX)));
+    // 拖拽柄在面板左缘：用起拖时固定的右边界计算宽度，避免布局回流造成抖动
+    const next = Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, Math.round(startRight - ev.clientX)));
     panelWidth.value = next;
   };
   const up = () => {
@@ -388,17 +388,36 @@ defineExpose({ load, scrollToComment, beginQuote, focusInput: () => inputEl.valu
   min-height: 0;
   position: relative;
 }
-/* 左缘拖拽柄：贴边 4px 热区 */
+/* 左缘拖拽柄：加宽命中区域 + 常显细柄，悬停/拖拽时高亮，支持双击复位 */
 .cp-resize {
   position: absolute;
-  left: 0;
+  left: -4px;
   top: 0;
   bottom: 0;
-  width: 5px;
+  width: 12px;
   cursor: col-resize;
-  z-index: 5;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
 }
-.cp-resize:hover { background: var(--accent-light); }
+.cp-resize::after {
+  content: "";
+  width: 2px;
+  height: 44px;
+  border-radius: 1px;
+  background: var(--border);
+  opacity: 0.7;
+  transition: background 0.15s ease, opacity 0.15s ease, height 0.15s ease;
+}
+.cp-resize:hover::after,
+.cp-panel[data-dragging="1"] .cp-resize::after {
+  background: var(--accent);
+  opacity: 1;
+  height: 64px;
+}
+.cp-resize:hover { background: var(--accent-subtle); }
 .cp-panel[data-dragging="1"] { user-select: none; }
 .cp-head {
   display: flex;

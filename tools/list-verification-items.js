@@ -15,7 +15,7 @@ export async function execute(input, toolCtx) {
   const data = createDataAccess(toolCtx.dataDir);
   const result = data.listVerificationItems(input.projectId, input.verificationId);
   const lines = result.items.map((it) =>
-    `- [${it.id}] (${it.status ? "✓已通过" : "未验证"}) [${it.category || "通用"}] ${it.content}${it.note ? `（备注: ${it.note}）` : ""}`
+    `- [${it.id}] (${it.status ? "✓已通过" : "未验证"}) [${it.category || "通用"}] ${it.content}${it.note ? `（备注: ${it.note}）` : ""}${it.comment ? `（评论: ${it.comment}）` : ""}`
   );
   const done = result.items.filter((i) => i.status).length;
   return {
