@@ -483,9 +483,6 @@ defineExpose({ load, scrollToComment, beginQuote, focusInput: () => inputEl.valu
 /* 反向定位闪烁 */
 .cp-flash {
   background: var(--accent-subtle);
-  border-left-color: var(--accent);
-  border-radius: 0 4px 4px 0;
-  transition: background 0.2s ease, border-left-color 0.2s ease;
 }
 .cp-meta {
   display: flex;
