@@ -31,3 +31,6 @@ dist/
 dist-extensions/*.zip
 dist-extensions/backup/
 .workbuddy/
+
+# 临时调试文件
+_tmp/
