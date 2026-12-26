@@ -1,5 +1,5 @@
 <template>
-  <div :class="['project-card', `status-${statusKey(displayStatus)}`]" :title="'双击查看'" @dblclick="$emit('open', project.id)" @contextmenu.prevent="openMenu">
+  <div :class="['project-card', `status-${statusKey(displayStatus)}`]" :title="'点击查看'" @click="$emit('open', project.id)" @contextmenu.prevent="openMenu">
     <!-- 左装订边：虚线撕口 + 装订孔列 -->
     <div class="gutter gutter-left">
       <div class="tear"></div>
@@ -60,8 +60,8 @@
     <!-- 分割线 -->
     <div class="divider"></div>
 
-    <!-- 手写横格区：默认 4 行，全部展示项目描述；无描述用缺省文案；超过 4 行截断 -->
-    <div class="write-area">
+    <!-- 手写横格区：单击不进入明细（红框内）；点击文字行进入描述编辑 -->
+    <div class="write-area" @click.stop>
       <div class="write-text">
         <textarea
           v-if="descEditing"

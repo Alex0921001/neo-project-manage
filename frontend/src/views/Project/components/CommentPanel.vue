@@ -85,7 +85,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from "vue";
+import { ref, watch, nextTick } from "vue";
 import { confirmDialog } from "../../../utils/confirm.js";
 import { listComments, addComment, updateComment, deleteComment, deleteComments } from "../../../api/modules/comment.js";
 import { toast } from "../../../toast.js";
@@ -251,7 +251,7 @@ async function send() {
   saving.value = false;
   if (res?.ok) {
     // 乐观插入列表顶部（服务端排序新→旧）
-    comments.value.unshift(res.data);
+    comments.value.push(res.data);
     draft.value = "";
     resetInputHeight();
     emit("loaded", comments.value.length);
@@ -260,6 +260,9 @@ async function send() {
       emit("quoted", { comment: res.data, anchor: pendingQuote.value });
       pendingQuote.value = null;
     }
+    // 时间升序列表：滚动条定位到最下端（最新评论）
+    await nextTick();
+    if (listEl.value) listEl.value.scrollTo({ top: listEl.value.scrollHeight, behavior: "smooth" });
     toast("已评论");
   } else {
     toast(res?.error || "评论失败", "error");
@@ -350,14 +353,16 @@ async function clearAllComments() {
 }
 
 /** 定位到某条评论并闪烁高亮（划词引用反向定位用） */
+let flashTimer = null;
 function scrollToComment(id) {
   flashId.value = "";
+  if (flashTimer) clearTimeout(flashTimer);
   requestAnimationFrame(() => {
     const el = listEl.value?.querySelector(`[data-comment-id="${id}"]`);
     if (!el) return;
     el.scrollIntoView({ behavior: "smooth", block: "center" });
     flashId.value = id;
-    setTimeout(() => { flashId.value = ""; }, 1600);
+    flashTimer = setTimeout(() => { flashId.value = ""; }, 2400);
   });
 }
 
@@ -476,7 +481,12 @@ defineExpose({ load, scrollToComment, beginQuote, focusInput: () => inputEl.valu
   transition: background var(--duration-fast) var(--ease-out);
 }
 /* 反向定位闪烁 */
-.cp-flash { background: var(--accent-light); }
+.cp-flash {
+  background: var(--accent-subtle);
+  border-left-color: var(--accent);
+  border-radius: 0 4px 4px 0;
+  transition: background 0.2s ease, border-left-color 0.2s ease;
+}
 .cp-meta {
   display: flex;
   align-items: center;
