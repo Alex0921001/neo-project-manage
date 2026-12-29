@@ -7,6 +7,7 @@ import "dayjs/locale/zh-cn";
 import "./styles/ep-theme.css";
 import "./styles/rich-view.css";
 import App from "./App.vue";
+import { ElMessage } from "element-plus";
 import { runtimeSession, RUNTIME, withToken, remoteDesktopInfo } from "./api/runtime.js";
 import { initDesktopRemote } from "./api/desktopRemote.js";
 
@@ -14,9 +15,20 @@ import { initDesktopRemote } from "./api/desktopRemote.js";
 dayjs.locale("zh-cn");
 
 // 插件模式下先探测桌面服务；桌面模式直接挂载
-initDesktopRemote().catch(() => {}).finally(() => {
-  createApp(App).use(ElementPlus, { locale: zhCn }).mount("#app");
-});
+let desktopConnected = false;
+initDesktopRemote()
+  .then((connected) => { desktopConnected = connected; })
+  .catch(() => {})
+  .finally(() => {
+    createApp(App).use(ElementPlus, { locale: zhCn }).mount("#app");
+    if (!desktopConnected && (RUNTIME.mode === "v2" || RUNTIME.mode === "v1")) {
+      ElMessage.warning({
+        message: "未检测到桌面版，当前显示的是插件本地数据，可能与桌面版不同步。启动桌面版后刷新页面即可同步。",
+        duration: 8000,
+        showClose: true,
+      });
+    }
+  });
 
 // 后端静态图片（v1 /api/plugins/<id>/files/*，v2 /api/apps/<id>/routes/files/*）在 Hana 网关下需 session 鉴权，
 // <img> 标签无法带自定义 header。方案：fetch 带 session header 取回图片，转 dataURL（CSP img-src 允许 data:）。
