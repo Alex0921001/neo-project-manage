@@ -18,7 +18,7 @@ export async function initDesktopRemote() {
       ? `${base}?${RUNTIME.sessionQuery}=${encodeURIComponent(session)}`
       : base;
     const init = { headers, cache: "no-store" };
-    try { init.signal = AbortSignal.timeout(3000); } catch { /* 旧内核无超时信号 */ }
+    try { init.signal = AbortSignal.timeout(15000); } catch { /* 旧内核无超时信号 */ }
     const res = await fetch(url, init);
     if (!res.ok) return false;
     const json = await res.json();

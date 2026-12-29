@@ -4,12 +4,13 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, Tray, nativeImage, shell } from "electron";
-import { startDesktopServer } from "./server.js";
+import { startDesktopServer, findRunningDesktopService } from "./server.js";
 import { resolveDataDir, configFile, configDir } from "./config.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const IS_SMOKE = process.argv.includes("--smoke");
 const IS_MCP = process.argv.includes("--mcp");
+const IS_SERVER = process.argv.includes("--server");
 
 let desktopServer = null;
 let mainWindow = null;
@@ -29,8 +30,32 @@ if (IS_MCP) {
     process.exit(1);
   });
   child.on("exit", (code) => process.exit(code ?? 0));
+} else if (IS_SERVER) {
+  // 无窗口本地服务模式：由插件在桌面未启动时自动拉起，只提供 HTTP 服务与数据访问
+  runHeadlessServer();
 } else {
   bootElectron();
+}
+
+async function runHeadlessServer() {
+  try {
+    const dataDir = resolveDataDir();
+    desktopServer = await startDesktopServer({ dataDir, uiDir: path.join(__dirname, "ui-dist") });
+    console.log(`[desktop-server] dataDir: ${dataDir}`);
+    console.log(`[desktop-server] local server: ${desktopServer.url}`);
+    const shutdown = () => {
+      const srv = desktopServer;
+      desktopServer = null;
+      if (!srv) process.exit(0);
+      srv.close().then(() => process.exit(0)).catch(() => process.exit(0));
+    };
+    process.on("SIGINT", shutdown);
+    process.on("SIGTERM", shutdown);
+    // 服务监听本身保持进程存活
+  } catch (err) {
+    console.error("[desktop-server] 启动失败:", err);
+    process.exit(1);
+  }
 }
 
 function bootElectron() {
@@ -87,6 +112,14 @@ async function startElectron() {
     return;
   }
   try {
+    // 已有无窗口服务在运行则直接复用，避免重复启动端口
+    const existing = await findRunningDesktopService();
+    if (existing) {
+      console.log(`[desktop] 复用已有本地服务: ${existing.url}`);
+      createTray();
+      createWindow(`${existing.url}/?desktop=1&token=${encodeURIComponent(existing.token)}`);
+      return;
+    }
     const dataDir = resolveDataDir();
     desktopServer = await startDesktopServer({
       dataDir,

@@ -44,6 +44,7 @@ function setCorsHeaders(c, origin) {
 }
 
 const DISCOVERY_FILE = "desktop-service.json";
+const APP_POINTER_FILE = "desktop-app.json";
 
 /** 可能的插件 app-data 目录（桌面端写入发现文件，供插件后端读取） */
 function candidatePluginDataDirs() {
@@ -74,8 +75,35 @@ function writeDiscoveryFiles(url, token, dataDir) {
       if (dir !== path.resolve(process.env.NEO_PM_PLUGIN_DATA_DIR || "" ) && !fs.existsSync(dir)) continue;
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, DISCOVERY_FILE), payload, "utf-8");
+      // 同时写持久指针：插件在桌面服务未启动时用它拉起无窗口服务
+      const pointer = JSON.stringify({ exePath: process.execPath, version: readVersion(), updatedAt: new Date().toISOString() }, null, 2);
+      fs.writeFileSync(path.join(dir, APP_POINTER_FILE), pointer, "utf-8");
     } catch { /* 单个目录不可写不影响桌面运行 */ }
   }
+}
+
+/** 检查已运行的桌面服务（用于 GUI 复用无窗口服务，避免重复端口） */
+export async function findRunningDesktopService() {
+  for (const dir of discoveryTargetDirs()) {
+    try {
+      const f = path.join(dir, DISCOVERY_FILE);
+      if (!fs.existsSync(f)) continue;
+      const info = JSON.parse(fs.readFileSync(f, "utf-8"));
+      if (!info?.url || !info?.token) continue;
+      if (info.pid) {
+        try { process.kill(info.pid, 0); } catch { continue; }
+      }
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 1200);
+      try {
+        const res = await fetch(`${info.url}/api/desktop/ping`, { signal: ctrl.signal });
+        if (res.ok) return info;
+      } finally {
+        clearTimeout(t);
+      }
+    } catch { /* 试下一个候选目录 */ }
+  }
+  return null;
 }
 
 function removeDiscoveryFiles() {

@@ -192,21 +192,64 @@ export default function registerPluginUiRoutes(app, ctx) {
     }
   }, 0);
 
-  // ===== Desktop 服务发现（插件模式：桌面端启动后写入 app-data/desktop-service.json） =====
-  app.get("/api/desktop-endpoint", (c) => {
-    if (ctx.pluginKey === "desktop") return c.json({ ok: false, error: "当前运行在桌面端" }, 404);
+  // ===== Desktop 服务发现 / 自动拉起（插件模式：桌面端启动后写入 app-data/desktop-service.json） =====
+  let desktopSpawnPromise = null;
+  const isPidAlive = (pid) => {
+    if (!pid) return false;
+    try { process.kill(pid, 0); return true; } catch { return false; }
+  };
+  const readDesktopDiscovery = () => {
     try {
       const f = path.join(ctx.dataDir, "desktop-service.json");
-      if (!fs.existsSync(f)) return c.json({ ok: false, error: "未检测到桌面服务" }, 404);
+      if (!fs.existsSync(f)) return null;
       const info = JSON.parse(fs.readFileSync(f, "utf-8"));
-      if (!info?.url || !info?.token) return c.json({ ok: false, error: "桌面服务信息不完整" }, 404);
-      return c.json({
-        ok: true,
-        data: { url: info.url, token: info.token, pid: info.pid || null, updatedAt: info.updatedAt || null },
-      });
-    } catch (e) {
-      return c.json({ ok: false, error: `读取桌面服务信息失败: ${e.message}` }, 500);
-    }
+      if (!info?.url || !info?.token) return null;
+      if (info.pid && !isPidAlive(info.pid)) return null;
+      return info;
+    } catch { return null; }
+  };
+  async function ensureDesktopService() {
+    const existing = readDesktopDiscovery();
+    if (existing) return existing;
+    if (desktopSpawnPromise) return desktopSpawnPromise;
+    const p = (async () => {
+      try {
+        const pointerFile = path.join(ctx.dataDir, "desktop-app.json");
+        if (!fs.existsSync(pointerFile)) return null;
+        const pointer = JSON.parse(fs.readFileSync(pointerFile, "utf-8"));
+        const exePath = pointer?.exePath;
+        if (!exePath || !fs.existsSync(exePath)) return null;
+        // 无窗口启动桌面本地服务（--server），不打开窗口
+        const child = spawn(exePath, ["--server"], {
+          detached: true,
+          stdio: "ignore",
+          windowsHide: true,
+        });
+        child.on("error", () => { /* 下面轮询超时后返回 null */ });
+        child.unref();
+        for (let i = 0; i < 40; i += 1) {
+          await new Promise((r) => setTimeout(r, 300));
+          const info = readDesktopDiscovery();
+          if (info) return info;
+        }
+        return null;
+      } catch (e) {
+        ctx.log?.warn?.(`[desktop] 自动启动桌面服务失败: ${e.message}`);
+        return null;
+      }
+    })();
+    desktopSpawnPromise = p;
+    try { return await p; } finally { desktopSpawnPromise = null; }
+  }
+
+  app.get("/api/desktop-endpoint", async (c) => {
+    if (ctx.pluginKey === "desktop") return c.json({ ok: false, error: "当前运行在桌面端" }, 404);
+    const info = await ensureDesktopService();
+    if (!info) return c.json({ ok: false, error: "未检测到桌面服务，且未能自动启动桌面版" }, 404);
+    return c.json({
+      ok: true,
+      data: { url: info.url, token: info.token, pid: info.pid || null, updatedAt: info.updatedAt || null },
+    });
   });
 
   // ===== Version（前端角标使用）=====
