@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { startDesktopServer } from "./server.js";
 import { resolveDataDir, configFile, configDir } from "./config.js";
 
@@ -63,6 +63,7 @@ function createWindow(url) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      preload: path.join(__dirname, "preload.cjs"),
     },
   });
   mainWindow.loadURL(url);
@@ -91,6 +92,17 @@ app.on("before-quit", () => {
     try { desktopServer.server.close(); } catch { /* ignore */ }
     desktopServer = null;
   }
+});
+
+// 数据目录选择：由 Electron 原生目录对话框完成（仅桌面窗口可用）
+ipcMain.handle("desktop:pick-directory", async () => {
+  const owner = BrowserWindow.getFocusedWindow() || mainWindow;
+  const result = await dialog.showOpenDialog(owner, {
+    title: "选择数据目录",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (result.canceled || !result.filePaths?.length) return "";
+  return result.filePaths[0];
 });
 
 async function runSmoke() {

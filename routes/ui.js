@@ -433,6 +433,8 @@ export default function registerPluginUiRoutes(app, ctx) {
       return c.json({ ok: false, error: e.message }, 400);
     }
   });
+
+  return data;
 }
 
 function escapeAttr(value) {
