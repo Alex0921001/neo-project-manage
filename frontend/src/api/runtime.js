@@ -14,6 +14,19 @@ function detect() {
     return fallback();
   }
   const pathname = window.location.pathname || "";
+  const search = new URLSearchParams(window.location.search);
+
+  // 桌面端（Electron 本地服务）：同源根路径，API 直接走 /api/*
+  if (search.get("desktop") === "1") {
+    return {
+      mode: "desktop",
+      id: "neo-project-manage",
+      apiPrefix: "/",
+      assetPrefix: "/",
+      sessionQuery: "__none__",
+      sessionHeader: "X-Neo-Desktop-Token",
+    };
+  }
 
   const app = /^\/api\/apps\/([^/]+)\/ui(?:\/|$)/.exec(pathname);
   if (app) {
@@ -66,6 +79,10 @@ export function pluginId() {
 
 export function isV2() {
   return RUNTIME.mode === "v2";
+}
+
+export function isDesktop() {
+  return RUNTIME.mode === "desktop";
 }
 
 /** 当前宿主下发的 surface session（无则 null） */

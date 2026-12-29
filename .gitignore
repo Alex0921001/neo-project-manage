@@ -34,3 +34,7 @@ dist-extensions/backup/
 
 # 临时调试文件
 _tmp/
+
+# 桌面端依赖与前端产物
+desktop/node_modules/
+desktop/ui-dist/
