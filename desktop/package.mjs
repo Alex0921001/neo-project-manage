@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -25,6 +26,9 @@ for (const f of ["main.js", "server.js", "config.js", "preload.cjs"]) {
   fs.copyFileSync(path.join(__dirname, f), path.join(STAGE, "desktop", f));
 }
 cp(path.join(__dirname, "ui-dist"), path.join(STAGE, "desktop", "ui-dist"));
+if (fs.existsSync(path.join(__dirname, "assets"))) {
+  cp(path.join(__dirname, "assets"), path.join(STAGE, "desktop", "assets"));
+}
 
 for (const dir of ["lib", "routes", "tools", "mcp-server", "icons", "docs", "skills"]) {
   const src = path.join(ROOT, dir);
@@ -39,7 +43,10 @@ for (const f of ["tools-hidden.json", "manifest.json"]) {
   if (fs.existsSync(src)) fs.copyFileSync(src, path.join(STAGE, f));
 }
 fs.mkdirSync(path.join(STAGE, "assets"), { recursive: true });
-fs.copyFileSync(path.join(ROOT, "v2", "assets", "icon.png"), path.join(STAGE, "assets", "icon.png"));
+const iconPng = path.join(__dirname, "assets", "icon.png");
+const iconIco = path.join(__dirname, "assets", "icon.ico");
+fs.copyFileSync(fs.existsSync(iconPng) ? iconPng : path.join(ROOT, "v2", "assets", "icon.png"), path.join(STAGE, "assets", "icon.png"));
+if (fs.existsSync(iconIco)) fs.copyFileSync(iconIco, path.join(STAGE, "assets", "icon.ico"));
 
 // 3) 生成 stage package.json（保留桌面版依赖；main 指向 desktop/main.js；写入 electron-builder 配置）
 const desktopPkg = JSON.parse(fs.readFileSync(path.join(__dirname, "package.json"), "utf-8"));
@@ -67,7 +74,7 @@ const stagePkg = {
     files: ["**/*", "!desktop/app-stage/**", "!release/**"],
     win: {
       target: [{ target: "nsis", arch: ["x64"] }],
-      icon: "assets/icon.png",
+      icon: "assets/icon.ico",
       artifactName: "neo-project-manage-setup-${version}.${ext}",
       executableName: "neo-project-manage",
       signAndEditExecutable: false,
@@ -80,6 +87,9 @@ const stagePkg = {
       createStartMenuShortcut: true,
       shortcutName: "项目管理",
       uninstallDisplayName: "项目管理",
+      installerIcon: "assets/icon.ico",
+      uninstallerIcon: "assets/icon.ico",
+      installerHeaderIcon: "assets/icon.ico",
       deleteAppDataOnUninstall: false,
     },
   },
@@ -94,13 +104,13 @@ execFileSync("npm", ["install", "--omit=dev", "--no-audit", "--no-fund", "--igno
   shell: process.platform === "win32",
 });
 
-// 5) electron-builder 打包 NSIS 安装包（复用已下载的 Electron 二进制）
-log("electron-builder 打包 ...");
+// 5) 先打包未压缩目录（跳过资源编辑），手动写入 exe 图标与版本信息，再生成 NSIS 安装包
+log("electron-builder 打包未压缩目录 ...");
 const builderCli = path.join(__dirname, "node_modules", "electron-builder", "out", "cli", "cli.js");
 const electronDist = path.join(__dirname, "node_modules", "electron", "dist");
 execFileSync(process.execPath, [
   builderCli,
-  "--win", "nsis",
+  "--win", "--dir",
   "--x64",
   "--publish", "never",
   `--config.electronDist=${electronDist}`,
@@ -109,4 +119,68 @@ execFileSync(process.execPath, [
   stdio: "inherit",
 });
 
+// 5.1) 写入 exe 图标 / 版本资源（resedit）
+log("写入 exe 图标与版本信息 ...");
+patchExe(
+  path.join(RELEASE, "win-unpacked", "neo-project-manage.exe"),
+  path.join(STAGE, "assets", "icon.ico"),
+  stagePkg.version
+);
+
+// 5.2) 基于已修补的未压缩目录生成 NSIS 安装包
+log("生成 NSIS 安装包 ...");
+execFileSync(process.execPath, [
+  builderCli,
+  "--win", "nsis",
+  "--x64",
+  "--publish", "never",
+  `--prepackaged=${path.join(RELEASE, "win-unpacked")}`,
+  `--config.electronDist=${electronDist}`,
+], {
+  cwd: STAGE,
+  stdio: "inherit",
+});
+
 log("完成，安装包在:", RELEASE);
+
+function patchExe(exePath, icoPath, version) {
+  const require = createRequire(import.meta.url);
+  const { NtExecutable, NtExecutableResource, Resource, Data } = require("resedit");
+  const buffer = fs.readFileSync(exePath);
+  const exe = NtExecutable.from(buffer);
+  const res = NtExecutableResource.from(exe);
+  const viList = Resource.VersionInfo.fromEntries(res.entries);
+  const vi = viList.length ? viList[0] : Resource.VersionInfo.createEmpty();
+  const langs = vi.getAllLanguagesForStringValues();
+  const lang = langs.length ? langs[0] : { lang: 0x0409, codepage: 1200 };
+  const v4 = `${version.split(".").slice(0, 3).join(".")}.0`;
+  vi.setStringValues(lang, {
+    FileDescription: "项目管理",
+    ProductName: "项目管理",
+    CompanyName: "小鹏哥",
+    FileVersion: version,
+    ProductVersion: version,
+    OriginalFilename: "neo-project-manage.exe",
+    InternalName: "neo-project-manage",
+  });
+  vi.setFileVersion(v4);
+  vi.setProductVersion(v4);
+  vi.outputToResourceEntries(res.entries);
+  const iconFile = Data.IconFile.from(fs.readFileSync(icoPath));
+  Resource.IconGroupEntry.replaceIconsForResource(res.entries, 1, lang.lang, iconFile.icons.map((i) => i.data));
+  res.outputResource(exe);
+  const patched = Buffer.from(exe.generate());
+  // 刚由 electron-builder 拷贝出来的 exe 可能被系统安全扫描短暂占用，重试写入
+  let lastErr = null;
+  for (let i = 0; i < 30; i += 1) {
+    try {
+      fs.writeFileSync(exePath, patched);
+      return;
+    } catch (e) {
+      lastErr = e;
+      log(`写 exe 被占用，等待重试 (${i + 1}/30): ${e.code || e.message}`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 700);
+    }
+  }
+  throw lastErr;
+}

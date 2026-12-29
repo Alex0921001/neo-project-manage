@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, Tray, nativeImage, shell } from "electron";
 import { startDesktopServer } from "./server.js";
 import { resolveDataDir, configFile, configDir } from "./config.js";
 
@@ -13,6 +13,7 @@ const IS_MCP = process.argv.includes("--mcp");
 
 let desktopServer = null;
 let mainWindow = null;
+let tray = null;
 let quitting = false;
 
 if (IS_MCP) {
@@ -43,10 +44,7 @@ function bootElectron() {
     return;
   }
   app.on("second-instance", () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
+    showMainWindow();
   });
 
   // 数据目录选择：由 Electron 原生目录对话框完成（仅桌面窗口可用）
@@ -61,11 +59,15 @@ function bootElectron() {
   });
 
   app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") app.quit();
+    // 常驻托盘：关闭窗口后不退出应用，由托盘菜单退出
   });
 
   app.on("before-quit", () => {
     quitting = true;
+    if (tray) {
+      try { tray.destroy(); } catch { /* ignore */ }
+      tray = null;
+    }
     if (desktopServer) {
       try { desktopServer.server.close(); } catch { /* ignore */ }
       desktopServer = null;
@@ -93,6 +95,7 @@ async function startElectron() {
     console.log(`[desktop] config: ${configFile()}`);
     console.log(`[desktop] dataDir: ${dataDir}`);
     console.log(`[desktop] local server: ${desktopServer.url}`);
+    createTray();
     createWindow(`${desktopServer.url}/?desktop=1&token=${encodeURIComponent(desktopServer.token)}`);
   } catch (err) {
     console.error("[desktop] 启动失败:", err);
@@ -119,6 +122,12 @@ function createWindow(url) {
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
+  // 点关闭按钮时隐藏到托盘，不退出进程
+  mainWindow.on("close", (e) => {
+    if (quitting) return;
+    e.preventDefault();
+    mainWindow.hide();
+  });
   // 外部链接交给系统浏览器，窗口内不让跳走
   mainWindow.webContents.setWindowOpenHandler(({ url: target }) => {
     if (/^https?:\/\//i.test(target)) shell.openExternal(target);
@@ -130,6 +139,36 @@ function createWindow(url) {
       if (/^https?:\/\//i.test(target)) shell.openExternal(target);
     }
   });
+}
+
+function showMainWindow() {
+  if (!mainWindow) {
+    if (desktopServer) {
+      createWindow(`${desktopServer.url}/?desktop=1&token=${encodeURIComponent(desktopServer.token)}`);
+    }
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function createTray() {
+  try {
+    const iconPath = path.join(__dirname, "assets", "icon.ico");
+    const icon = nativeImage.createFromPath(iconPath);
+    tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon);
+    tray.setToolTip("项目管理");
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: "打开主界面", click: showMainWindow },
+      { type: "separator" },
+      { label: "退出", click: () => { quitting = true; app.quit(); } },
+    ]));
+    tray.on("click", showMainWindow);
+    tray.on("double-click", showMainWindow);
+  } catch (err) {
+    console.warn("[desktop] 创建托盘失败:", err?.message || err);
+  }
 }
 
 async function runSmoke() {
