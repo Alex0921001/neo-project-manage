@@ -6,8 +6,10 @@
     :style="toneStyle"
     @click="onNodeClick"
   >
-    <Handle type="target" :position="Position.Left" class="gn-handle" />
-    <Handle type="source" :position="Position.Right" class="gn-handle" />
+    <Handle type="target" :position="Position.Left" id="target-left" class="gn-handle" />
+    <Handle type="source" :position="Position.Right" id="source-right" class="gn-handle" />
+    <Handle type="source" :position="Position.Left" id="source-left" class="gn-handle" />
+    <Handle type="target" :position="Position.Right" id="target-right" class="gn-handle" />
 
     <!-- 项目（根节点） -->
     <template v-if="data.kind === 'project'">

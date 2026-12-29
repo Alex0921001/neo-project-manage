@@ -309,34 +309,62 @@ function buildTree(g) {
 }
 
 // ===== 横向树形布局（自写 tidy：叶子按序排 y，父节点居中对齐子级跨度） =====
-function computeLayout() {
-  if (!graph.value) return;
-  const root = buildTree(graph.value);
+// 根节点右侧放「任务」分支，左侧放其余分支（需求/方案/验证/备注/文件），
+// 两侧独立纵向排布，总高度取两侧较高者，减少整张导图的上下长度。
+const GAP_X = 56;
+const GAP_Y = 18;
+function layoutSide(roots, rootW, dir) {
   const colW = [];
-  (function walk(n, d) {
+  const walk = (n, d) => {
     colW[d] = Math.max(colW[d] || 0, n.w);
     for (const c of n.children) walk(c, d + 1);
-  })(root, 0);
-  const colX = [];
-  let x = 0;
-  for (let d = 0; d < colW.length; d += 1) {
-    colX[d] = x;
-    x += colW[d] + 56;
+  };
+  for (const r of roots) walk(r, 1);
+
+  // 每一列相对根节点的 x：右侧向右递增，左侧向左递增
+  const xAt = [];
+  if (dir > 0) {
+    let x = rootW + GAP_X;
+    for (let d = 1; d < colW.length; d += 1) {
+      xAt[d] = x;
+      x += colW[d] + GAP_X;
+    }
+  } else {
+    let right = -GAP_X;
+    for (let d = 1; d < colW.length; d += 1) {
+      xAt[d] = right - colW[d];
+      right = xAt[d] - GAP_X;
+    }
   }
-  const GAP_Y = 18;
-  const pos = new Map();
+
+  const positions = new Map();
   let cursorY = 0;
-  (function place(n, d) {
+  const place = (n, d) => {
     if (!n.children.length) {
-      pos.set(n.id, { x: colX[d], y: cursorY });
+      positions.set(n.id, { x: xAt[d], y: cursorY });
       cursorY += n.h + GAP_Y;
     } else {
       const start = cursorY;
       for (const c of n.children) place(c, d + 1);
       const end = cursorY - GAP_Y;
-      pos.set(n.id, { x: colX[d], y: (start + end) / 2 - n.h / 2 });
+      positions.set(n.id, { x: xAt[d], y: (start + end) / 2 - n.h / 2 });
     }
-  })(root, 0);
+  };
+  for (const r of roots) place(r, 1);
+  return { positions, height: cursorY > 0 ? cursorY - GAP_Y : 0 };
+}
+
+function computeLayout() {
+  if (!graph.value) return;
+  const root = buildTree(graph.value);
+  const rightRoots = root.children.filter((c) => c.kind === "category" && c.data.key === "tasks");
+  const leftRoots = root.children.filter((c) => !(c.kind === "category" && c.data.key === "tasks"));
+
+  const right = layoutSide(rightRoots, root.w, 1);
+  const left = layoutSide(leftRoots, root.w, -1);
+  const height = Math.max(right.height, left.height);
+  const pos = new Map([...left.positions, ...right.positions]);
+  pos.set(root.id, { x: 0, y: height / 2 - root.h / 2 });
 
   const outNodes = [];
   const outEdges = [];
@@ -355,10 +383,14 @@ function computeLayout() {
       selectable: false,
     });
     if (parent) {
+      const parentPos = pos.get(parent);
+      const isLeft = p.x < parentPos.x;
       outEdges.push({
         id: `${parent}->${n.id}`,
         source: parent,
         target: n.id,
+        sourceHandle: isLeft ? "source-left" : "source-right",
+        targetHandle: isLeft ? "target-right" : "target-left",
         type: "default",
         class: "gedge",
         style: { stroke: edgeColor(n.kind), strokeWidth: 1.4, opacity: 0.7 },
