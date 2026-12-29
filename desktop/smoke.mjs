@@ -5,7 +5,9 @@ import { startDesktopServer } from "./server.js";
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "neo-pm-desktop-smoke-"));
 const dataDir = path.join(tmpRoot, "data");
+const pluginDataDir = path.join(tmpRoot, "plugin-data");
 process.env.NEO_PM_CONFIG_DIR = path.join(tmpRoot, "config");
+process.env.NEO_PM_PLUGIN_DATA_DIR = pluginDataDir;
 
 let pass = 0;
 let fail = 0;
@@ -137,6 +139,10 @@ try {
   const swBadJson = await swBad.json();
   check("非空无关目录切换被拒", swBad.status === 400 && swBadJson?.ok === false);
   check("被拒后仍使用原目录", srv.dataDir === path.resolve(targetCopy));
+
+  // 10. 插件发现文件：桌面启动写入，包含当前 url/token，关闭后清理
+  const discovery = JSON.parse(fs.readFileSync(path.join(pluginDataDir, "desktop-service.json"), "utf-8"));
+  check("发现文件写入插件 app-data", discovery.url === srv.url && discovery.token === srv.token && discovery.pid === process.pid);
 
   console.log(`\n${pass} passed, ${fail} failed`);
 } finally {

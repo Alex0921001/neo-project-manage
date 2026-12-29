@@ -73,6 +73,26 @@ function fallback() {
 
 export const RUNTIME = detect();
 
+// 插件模式下的桌面服务远端地址（由启动时探测 discovery 文件后设置）
+let remoteDesktop = null;
+
+export function setRemoteDesktop(url, token) {
+  if (!url || !token) return;
+  remoteDesktop = { url: String(url).replace(/\/+$/, ""), token: String(token) };
+}
+
+export function clearRemoteDesktop() {
+  remoteDesktop = null;
+}
+
+export function hasRemoteDesktop() {
+  return !!remoteDesktop;
+}
+
+export function remoteDesktopInfo() {
+  return remoteDesktop;
+}
+
 export function pluginId() {
   return RUNTIME.id;
 }
@@ -94,12 +114,14 @@ export function runtimeSession() {
 /** 业务 API 全量 URL（相对路径自动补前缀） */
 export function apiUrlFor(path) {
   const p = String(path).replace(/^\/+/, "").replace(/[\\\0#]/g, "");
+  if (remoteDesktop) return `${remoteDesktop.url}/${p}`;
   return `${window.location.origin}${RUNTIME.apiPrefix}${p}`;
 }
 
 /** 静态资源全量 URL（相对路径自动补前缀） */
 export function assetUrlFor(rel) {
   const p = String(rel).replace(/^\/+/, "");
+  if (remoteDesktop) return `${remoteDesktop.url}/${p}`;
   return `${window.location.origin}${RUNTIME.assetPrefix}${p}`;
 }
 
@@ -110,7 +132,7 @@ export function urlToken() {
 }
 
 export function withToken(url) {
-  const t = urlToken();
+  const t = remoteDesktop?.token || urlToken();
   if (!t) return url;
   const sep = url.includes("?") ? "&" : "?";
   return `${url}${sep}token=${encodeURIComponent(t)}`;

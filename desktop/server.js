@@ -1,12 +1,13 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import registerPluginUiRoutes from "../routes/ui.js";
 import { createHostFs } from "../lib/host-fs.js";
-import { configFile, defaultDataDir, writeConfig } from "./config.js";
+import { configFile, defaultDataDir, readConfig, writeConfig } from "./config.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -40,6 +41,52 @@ function setCorsHeaders(c, origin) {
   c.header("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
   c.header("Access-Control-Allow-Headers", "Content-Type, X-Neo-Desktop-Token, X-Request-Id");
   c.header("Access-Control-Max-Age", "600");
+}
+
+const DISCOVERY_FILE = "desktop-service.json";
+
+/** 可能的插件 app-data 目录（桌面端写入发现文件，供插件后端读取） */
+function candidatePluginDataDirs() {
+  const dirs = [];
+  const push = (p) => { if (p) dirs.push(path.resolve(p)); };
+  push(process.env.NEO_PM_PLUGIN_DATA_DIR);
+  for (const k of ["HANAKO_HOME", "HANA_HOME"]) {
+    if (process.env[k]) push(path.join(process.env[k], "app-data", "neo-project-manage-v2"));
+  }
+  try {
+    const cfg = readConfig();
+    if (cfg.pluginDataDir) push(cfg.pluginDataDir);
+  } catch { /* ignore */ }
+  push(path.join(os.homedir(), ".hanako", "app-data", "neo-project-manage-v2"));
+  push(path.join(os.homedir(), ".hanako-dev", "app-data", "neo-project-manage-v2"));
+  return [...new Set(dirs)];
+}
+
+function discoveryTargetDirs() {
+  if (process.env.NEO_PM_PLUGIN_DATA_DIR) return [path.resolve(process.env.NEO_PM_PLUGIN_DATA_DIR)];
+  return candidatePluginDataDirs();
+}
+
+function writeDiscoveryFiles(url, token, dataDir) {
+  const payload = JSON.stringify({ url, token, pid: process.pid, dataDir, updatedAt: new Date().toISOString() }, null, 2);
+  for (const dir of discoveryTargetDirs()) {
+    try {
+      if (dir !== path.resolve(process.env.NEO_PM_PLUGIN_DATA_DIR || "" ) && !fs.existsSync(dir)) continue;
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, DISCOVERY_FILE), payload, "utf-8");
+    } catch { /* 单个目录不可写不影响桌面运行 */ }
+  }
+}
+
+function removeDiscoveryFiles() {
+  for (const dir of discoveryTargetDirs()) {
+    try {
+      const f = path.join(dir, DISCOVERY_FILE);
+      if (!fs.existsSync(f)) continue;
+      const info = JSON.parse(fs.readFileSync(f, "utf-8"));
+      if (info?.pid === process.pid) fs.rmSync(f, { force: true });
+    } catch { /* ignore */ }
+  }
 }
 
 /** 解析静态 UI 目录：优先 desktop/ui-dist，回退 v2 构建产物，再回退 frontend/dist */
@@ -346,6 +393,7 @@ export async function startDesktopServer(opts = {}) {
     }
   });
   const url = `http://127.0.0.1:${port}`;
+  writeDiscoveryFiles(url, token, state.dataDir);
   return {
     server,
     port,
@@ -355,6 +403,7 @@ export async function startDesktopServer(opts = {}) {
     url,
     inspectDataDir,
     close: () => new Promise((resolve) => {
+      removeDiscoveryFiles();
       closeCurrentData();
       try { server.close(() => resolve()); } catch { resolve(); }
     }),

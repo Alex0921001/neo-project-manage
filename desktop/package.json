@@ -9,13 +9,15 @@
     "start": "electron .",
     "build:ui": "node build-ui.mjs",
     "smoke": "node smoke.mjs",
-    "smoke:electron": "electron main.js --smoke"
+    "smoke:electron": "electron main.js --smoke",
+    "package": "node package.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.2.0",
     "hono": "^5.0.6"
   },
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
   }
 }

@@ -21,23 +21,42 @@
  */
 
 import path from "node:path";
+import os from "node:os";
 import fs from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(__dirname, "..");
 
+// 桌面端数据目录优先：MCP_DATA_DIR > 桌面配置文件 %APPDATA%/neo-project-manage/config.json > 插件默认 app-data
+function readDesktopDataDir() {
+  try {
+    const base = process.env.NEO_PM_CONFIG_DIR || path.join(
+      process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"),
+      "neo-project-manage"
+    );
+    const cfg = JSON.parse(fs.readFileSync(path.join(base, "config.json"), "utf-8"));
+    if (cfg && typeof cfg.dataDir === "string" && cfg.dataDir.trim()) return cfg.dataDir;
+  } catch { /* 无桌面配置 */ }
+  return null;
+}
+
 // ── 配置 ──────────────────────────────────────────────
-const DATA_DIR = process.env.MCP_DATA_DIR || path.join(
+const DATA_DIR = process.env.MCP_DATA_DIR || readDesktopDataDir() || path.join(
   process.env.USERPROFILE || process.env.HOME || "C:/Users/default",
   ".hanako/app-data/neo-project-manage-v2"
 );
 
-// 版本号与插件 id 从 manifest.json 读取，不再写死
+// 版本号与插件 id 从 manifest.json 读取（打包环境可能只有 package.json，做兼容）
 let MANIFEST = { id: "neo-project-manage", version: "0.0.0" };
 try {
   MANIFEST = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "manifest.json"), "utf-8"));
-} catch { /* manifest 缺失时用兜底值 */ }
+} catch {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "package.json"), "utf-8"));
+    MANIFEST = { id: "neo-project-manage", version: pkg.version || "0.0.0" };
+  } catch { /* 缺失时用兜底值 */ }
+}
 const SERVER_INFO = {
   name: MANIFEST.id || "neo-project-manage",
   version: MANIFEST.version || "0.0.0",

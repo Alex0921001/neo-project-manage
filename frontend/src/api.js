@@ -1,6 +1,6 @@
 /* global hana, __BUILD_AT__, __PLUGIN_VERSION__, __PLUGIN_SOURCE__ */
 import { ElMessage } from "element-plus";
-import { apiUrlFor, assetUrlFor, runtimeSession, withToken, RUNTIME } from "./api/runtime.js";
+import { apiUrlFor, assetUrlFor, runtimeSession, withToken, RUNTIME, remoteDesktopInfo } from "./api/runtime.js";
 
 const BUILD_AT = typeof __BUILD_AT__ !== "undefined" ? __BUILD_AT__ : "dev";
 // 编译时静态注入：未重启 Hana 之前的后端 fallback（前端打包时已知后端 version）
@@ -32,6 +32,12 @@ export function resolveAssetUrl(src) {
   const s = String(src);
   // 外部 / 内嵌资源不处理
   if (/^(https?:|data:|blob:)/.test(s)) return s;
+  const remote = remoteDesktopInfo();
+  // 探测到桌面服务：资源改走桌面本地服务（带 token query）
+  if (remote) {
+    if (s.startsWith("/api/")) return withToken(`${remote.url}${s}`);
+    return withToken(apiUrlFor(s));
+  }
   // 相对路径按当前宿主补前缀（v1 /api/plugins/<id>/，v2 /api/apps/<id>/routes/）
   const abs = s.startsWith("/api/") ? s : assetUrlFor(s);
   const rel = abs.startsWith(RUNTIME.assetPrefix) ? abs.slice(RUNTIME.assetPrefix.length) : null;
@@ -47,10 +53,10 @@ export function resolveAssetUrl(src) {
 
 export async function api(path, opts = {}) {
   try {
-    // 优先 Hana 平台 API（自动处理凭据与路由前缀）
-    if (hanaApi?.fetch) return await hanaApi.fetch(path.replace(/^\/+/, ""), opts);
+    // 优先 Hana 平台 API（自动处理凭据与路由前缀）；连桌面端时直连本地服务
+    if (hanaApi?.fetch && !remoteDesktopInfo()) return await hanaApi.fetch(path.replace(/^\/+/, ""), opts);
     const headers = { "Content-Type": "application/json", ...opts.headers };
-    if (surfaceSession) headers[RUNTIME.sessionHeader] = surfaceSession;
+    if (surfaceSession && !remoteDesktopInfo()) headers[RUNTIME.sessionHeader] = surfaceSession;
     const res = await fetch(withToken(apiUrl(path)), { ...opts, headers });
     const data = await res.json();
  // 拦截后端业务错误（ok=false），统一弹 ElMessage；调用方传 silent:true 跳过
@@ -71,10 +77,10 @@ export async function api(path, opts = {}) {
  */
 export async function apiUpload(path, formData) {
   try {
-    // 优先 Hana 平台 API
-    if (hanaApi?.fetch) return await hanaApi.fetch(path.replace(/^\/+/, ""), { method: "POST", body: formData });
+    // 优先 Hana 平台 API；连桌面端时直连本地服务
+    if (hanaApi?.fetch && !remoteDesktopInfo()) return await hanaApi.fetch(path.replace(/^\/+/, ""), { method: "POST", body: formData });
     const headers = {};
-    if (surfaceSession) headers[RUNTIME.sessionHeader] = surfaceSession;
+    if (surfaceSession && !remoteDesktopInfo()) headers[RUNTIME.sessionHeader] = surfaceSession;
     const res = await fetch(withToken(apiUrl(path)), { method: "POST", body: formData, headers });
     return await res.json();
   } catch (err) {

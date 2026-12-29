@@ -1,7 +1,7 @@
 /* global hana */
 import axios from "axios";
 import { ElMessage } from "element-plus";
-import { apiUrlFor, runtimeSession, withToken, RUNTIME } from "./runtime.js";
+import { apiUrlFor, runtimeSession, withToken, RUNTIME, remoteDesktopInfo } from "./runtime.js";
 
 /**
  * axios 实例与 Hana 凭据 adapter
@@ -76,14 +76,14 @@ async function hanaAdapter(config) {
   }
 
   let data;
-  if (hanaApi?.fetch) {
+  if (hanaApi?.fetch && !remoteDesktopInfo()) {
     const opts = { method, headers };
     if (body != null) opts.body = body;
     data = await hanaApi.fetch(config.url.replace(/^\/+/, ""), opts);
     return { data, status: 200, statusText: "OK", headers: {}, config, request: null };
   }
 
-  if (surfaceSession) headers[RUNTIME.sessionHeader] = surfaceSession;
+  if (surfaceSession && !remoteDesktopInfo()) headers[RUNTIME.sessionHeader] = surfaceSession;
   const res = await fetch(withToken(url), { method, headers, body });
   data = await res.json();
   return { data, status: res.status, statusText: res.statusText, headers: {}, config, request: null };

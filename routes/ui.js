@@ -192,6 +192,23 @@ export default function registerPluginUiRoutes(app, ctx) {
     }
   }, 0);
 
+  // ===== Desktop 服务发现（插件模式：桌面端启动后写入 app-data/desktop-service.json） =====
+  app.get("/api/desktop-endpoint", (c) => {
+    if (ctx.pluginKey === "desktop") return c.json({ ok: false, error: "当前运行在桌面端" }, 404);
+    try {
+      const f = path.join(ctx.dataDir, "desktop-service.json");
+      if (!fs.existsSync(f)) return c.json({ ok: false, error: "未检测到桌面服务" }, 404);
+      const info = JSON.parse(fs.readFileSync(f, "utf-8"));
+      if (!info?.url || !info?.token) return c.json({ ok: false, error: "桌面服务信息不完整" }, 404);
+      return c.json({
+        ok: true,
+        data: { url: info.url, token: info.token, pid: info.pid || null, updatedAt: info.updatedAt || null },
+      });
+    } catch (e) {
+      return c.json({ ok: false, error: `读取桌面服务信息失败: ${e.message}` }, 500);
+    }
+  });
+
   // ===== Version（前端角标使用）=====
   app.get("/api/version", (c) => {
     return c.json({

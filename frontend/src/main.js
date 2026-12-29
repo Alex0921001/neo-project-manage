@@ -7,12 +7,16 @@ import "dayjs/locale/zh-cn";
 import "./styles/ep-theme.css";
 import "./styles/rich-view.css";
 import App from "./App.vue";
-import { runtimeSession, RUNTIME } from "./api/runtime.js";
+import { runtimeSession, RUNTIME, withToken, remoteDesktopInfo } from "./api/runtime.js";
+import { initDesktopRemote } from "./api/desktopRemote.js";
 
 // Element Plus 全量中文化（日期选择器等组件语言，P3）
 dayjs.locale("zh-cn");
 
-createApp(App).use(ElementPlus, { locale: zhCn }).mount("#app");
+// 插件模式下先探测桌面服务；桌面模式直接挂载
+initDesktopRemote().catch(() => {}).finally(() => {
+  createApp(App).use(ElementPlus, { locale: zhCn }).mount("#app");
+});
 
 // 后端静态图片（v1 /api/plugins/<id>/files/*，v2 /api/apps/<id>/routes/files/*）在 Hana 网关下需 session 鉴权，
 // <img> 标签无法带自定义 header。方案：fetch 带 session header 取回图片，转 dataURL（CSP img-src 允许 data:）。
@@ -32,9 +36,18 @@ async function loadImgWithCredential(img) {
   }
   img.dataset.pmLoaded = "1"; // 防并发重复，失败时复位允许重试
   try {
+    const remote = remoteDesktopInfo();
     const headers = {};
-    if (surfaceSession) headers[RUNTIME.sessionHeader] = surfaceSession;
-    const res = await fetch(src, { headers });
+    if (surfaceSession && !remote) headers[RUNTIME.sessionHeader] = surfaceSession;
+    let target = src;
+    if (remote) {
+      // 插件模式连桌面端：图片资源走桌面本地服务，令牌附在 query 上
+      if (src.startsWith("/api/")) target = `${remote.url}${src}`;
+      else if (src.startsWith("api/")) target = `${remote.url}/${src}`;
+      else return;
+      target = withToken(target);
+    }
+    const res = await fetch(target, { headers });
     if (!res.ok) {
       console.warn("[neo-pm] 图片加载失败", src, res.status);
       img.dataset.pmLoaded = "0";

@@ -38,3 +38,5 @@ _tmp/
 # 桌面端依赖与前端产物
 desktop/node_modules/
 desktop/ui-dist/
+desktop/app-stage/
+desktop/release/
