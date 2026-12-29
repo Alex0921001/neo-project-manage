@@ -29,6 +29,9 @@ cp(path.join(__dirname, "ui-dist"), path.join(STAGE, "desktop", "ui-dist"));
 if (fs.existsSync(path.join(__dirname, "assets"))) {
   cp(path.join(__dirname, "assets"), path.join(STAGE, "desktop", "assets"));
 }
+if (fs.existsSync(path.join(__dirname, "build"))) {
+  cp(path.join(__dirname, "build"), path.join(STAGE, "desktop", "build"));
+}
 
 for (const dir of ["lib", "routes", "tools", "mcp-server", "icons", "docs", "skills"]) {
   const src = path.join(ROOT, dir);
@@ -90,6 +93,7 @@ const stagePkg = {
       installerIcon: "assets/icon.ico",
       uninstallerIcon: "assets/icon.ico",
       installerHeaderIcon: "assets/icon.ico",
+      include: "desktop/build/installer.nsh",
       deleteAppDataOnUninstall: false,
     },
   },
