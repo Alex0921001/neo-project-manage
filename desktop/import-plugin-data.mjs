@@ -123,10 +123,8 @@ const sf = countFiles(from);
 const df = countFiles(to);
 console.log(`[import] 文件数: 来源=${sf.files} 目标=${df.files}，总大小: ${(sf.bytes / 1024 / 1024).toFixed(1)} MB -> ${(df.bytes / 1024 / 1024).toFixed(1)} MB`);
 
-// 桌面配置：记录桌面数据目录（如与默认不同）以及插件数据目录（供桌面写入发现文件，插件连桌面用）
-const cfgPatch = { pluginDataDir: from };
-if (to !== path.resolve(defaultDataDir())) cfgPatch.dataDir = to;
-writeConfig(cfgPatch);
+// 桌面配置：写入桌面数据目录与插件数据目录（后者供桌面写入发现文件，插件连桌面用）
+writeConfig({ dataDir: to, pluginDataDir: from });
 console.log("[import] 已写入桌面配置（dataDir / pluginDataDir）");
 
 if (mismatch) {

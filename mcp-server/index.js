@@ -35,8 +35,12 @@ function readDesktopDataDir() {
       process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"),
       "neo-project-manage"
     );
-    const cfg = JSON.parse(fs.readFileSync(path.join(base, "config.json"), "utf-8"));
+    const cfgPath = path.join(base, "config.json");
+    if (!fs.existsSync(cfgPath)) return null;
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf-8"));
     if (cfg && typeof cfg.dataDir === "string" && cfg.dataDir.trim()) return cfg.dataDir;
+    // 桌面配置存在但未显式写 dataDir：桌面默认数据目录（与 desktop/config.js 保持一致）
+    return process.env.NEO_PM_DEFAULT_DATA_DIR || path.join(os.homedir(), "Documents", "neo-project-manage");
   } catch { /* 无桌面配置 */ }
   return null;
 }
