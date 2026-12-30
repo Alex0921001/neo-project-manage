@@ -973,16 +973,38 @@ function onExternalDrop(e) {
   if (!files?.length) return;
   registerDroppedFiles(files);
 }
-/** 批量登记拖入文件：目标 = 当前选中文件夹（root → null）
- * 注：宿主 iframe 拿不到拖入文件绝对路径（Electron 32+ 移除 File.path），此功能暂不可用，失败静默 */
+/** 取拖入文件的磁盘绝对路径：桌面壳经 preload webUtils 解析，浏览器 iframe 无此能力 */
+function resolveDroppedPath(file) {
+  try {
+    const p = window.neoDesktop?.getPathForFile?.(file);
+    if (p) return p;
+  } catch { /* ignore */ }
+  return file?.path || "";
+}
+
+/** 批量登记拖入文件：目标 = 当前选中文件夹（root → null） */
 async function registerDroppedFiles(files) {
-  const list = [...files];
+  const pairs = [...files]
+    .map((f) => ({ path: resolveDroppedPath(f) }))
+    .filter((x) => x.path);
+  if (!pairs.length) {
+    toast("无法获取拖入文件路径，请在桌面客户端拖入，或点右上角「新建」选择文件", "warn");
+    return;
+  }
   const folderId = selectedFolder.value !== "root" ? selectedFolder.value : null;
   const results = await Promise.all(
-    list.map((f) => registerFile(props.projectId, { path: f?.path || "", folderId }, { silent: true }))
+    pairs.map(({ path }) => registerFile(props.projectId, { path, folderId }, { silent: true }))
   );
   const okCount = results.filter((r) => r?.ok).length;
-  if (okCount) reload(); // 成功静默；失败也静默（拖入路径不可用，不打扰）
+  if (!okCount) {
+    toast(results.find((r) => !r?.ok)?.error || "登记失败", "error");
+    return;
+  }
+  toast(
+    okCount === pairs.length ? `已登记 ${okCount} 个文件` : `已登记 ${okCount}/${pairs.length} 个文件`,
+    okCount === pairs.length ? "success" : "warn"
+  );
+  reload();
 }
 
 // ===== 拖拽移动 =====
