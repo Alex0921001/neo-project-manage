@@ -948,9 +948,17 @@ function menuDeleteFile() {
 }
 
 // ===== 外部文件拖入登记（桌面拖文件 → 按路径登记资产；内部拖拽优先走既有逻辑） =====
+/** 判断是否外部文件拖入：dragover 阶段 dataTransfer.files 可能为空，用 types 判断更稳；内部拖拽 types 不含 Files */
+function isExternalFileDrag(e) {
+  const dt = e.dataTransfer;
+  if (!dt) return false;
+  if (dt.files?.length) return true;
+  return Array.from(dt.types || []).includes("Files");
+}
+
 /** 外部文件进入右区：点亮琥珀提示（内部 HTML5 拖拽 dataTransfer 无 files，不触发） */
 function onExternalDragEnter(e) {
-  if (!e.dataTransfer?.files?.length) return;
+  if (!isExternalFileDrag(e)) return;
   externalDropDepth += 1;
   externalDropHover.value = true;
 }
@@ -962,7 +970,7 @@ function onExternalDragLeave(e) {
 }
 /** 仅外部文件放行 drop（preventDefault 才允许松手落点）；内部拖拽保持浏览器默认（禁止光标，与现状一致） */
 function onExternalDragOver(e) {
-  if (e.dataTransfer?.files?.length) e.preventDefault();
+  if (isExternalFileDrag(e)) e.preventDefault();
 }
 /** 右区松手：内部拖拽（dragIds/dragFolderId）优先让位既有逻辑；外部文件批量登记 */
 function onExternalDrop(e) {
