@@ -11,6 +11,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const IS_SMOKE = process.argv.includes("--smoke");
 const IS_MCP = process.argv.includes("--mcp");
 const IS_SERVER = process.argv.includes("--server");
+// 开发调试：由 desktop/dev.mjs 传入 Vite 开发地址（带 token），不启动内置服务、不写发现文件
+const DEV_URL_ARG = process.argv.find((a) => a.startsWith("--dev-url="));
+const DEV_URL = DEV_URL_ARG ? DEV_URL_ARG.slice("--dev-url=".length) : "";
+const DEV_ORIGIN = (() => { try { return new URL(DEV_URL).origin; } catch { return ""; } })();
 
 let desktopServer = null;
 let mainWindow = null;
@@ -60,8 +64,8 @@ async function runHeadlessServer() {
 
 function bootElectron() {
   app.setName("neo-project-manage");
-  // 独立 userData，避开其他 Electron 应用共用的默认缓存目录
-  try { app.setPath("userData", path.join(configDir(), "electron-data")); } catch { /* ignore */ }
+  // 独立 userData，避开其他 Electron 应用共用的默认缓存目录；开发模式用单独目录，避免与已安装版单实例锁冲突
+  try { app.setPath("userData", path.join(configDir(), DEV_URL ? "electron-data-dev" : "electron-data")); } catch { /* ignore */ }
 
   const gotLock = app.requestSingleInstanceLock();
   if (!gotLock) {
@@ -112,6 +116,12 @@ async function startElectron() {
     return;
   }
   try {
+    if (DEV_URL) {
+      console.log(`[desktop] dev mode: ${DEV_URL}`);
+      createTray();
+      createWindow(DEV_URL);
+      return;
+    }
     // 已有无窗口服务在运行则直接复用，避免重复启动端口
     const existing = await findRunningDesktopService();
     if (existing) {
@@ -142,7 +152,7 @@ function createWindow(url) {
     height: 920,
     minWidth: 1024,
     minHeight: 640,
-    title: "项目管理",
+    title: DEV_URL ? "项目管理（调试）" : "项目管理",
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,
@@ -152,6 +162,13 @@ function createWindow(url) {
     },
   });
   mainWindow.loadURL(url);
+  if (DEV_URL) {
+    // 页面 <title> 不带调试后缀，这里阻止覆盖，方便区分调试窗口与已安装版
+    mainWindow.on("page-title-updated", (e) => {
+      e.preventDefault();
+      mainWindow.setTitle("项目管理（调试）");
+    });
+  }
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
@@ -167,7 +184,8 @@ function createWindow(url) {
     return { action: "deny" };
   });
   mainWindow.webContents.on("will-navigate", (e, target) => {
-    if (!target.startsWith(desktopServer?.url || "")) {
+    const allowed = [desktopServer?.url || "", DEV_ORIGIN].filter(Boolean);
+    if (!allowed.some((o) => target.startsWith(o))) {
       e.preventDefault();
       if (/^https?:\/\//i.test(target)) shell.openExternal(target);
     }
@@ -176,7 +194,9 @@ function createWindow(url) {
 
 function showMainWindow() {
   if (!mainWindow) {
-    if (desktopServer) {
+    if (DEV_URL) {
+      createWindow(DEV_URL);
+    } else if (desktopServer) {
       createWindow(`${desktopServer.url}/?desktop=1&token=${encodeURIComponent(desktopServer.token)}`);
     }
     return;
@@ -191,7 +211,7 @@ function createTray() {
     const iconPath = path.join(__dirname, "assets", "icon.ico");
     const icon = nativeImage.createFromPath(iconPath);
     tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon);
-    tray.setToolTip("项目管理");
+    tray.setToolTip(DEV_URL ? "项目管理（调试）" : "项目管理");
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: "打开主界面", click: showMainWindow },
       { type: "separator" },

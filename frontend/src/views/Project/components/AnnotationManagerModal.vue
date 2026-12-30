@@ -16,7 +16,17 @@
       <div v-show="!treeCollapsed" class="annot-mgr-tree">
         <div class="annot-mgr-tree-head">
           <span class="annot-mgr-tree-title">任务树</span>
-          <span class="annot-mgr-tree-hint">未确认批注数</span>
+          <!-- 确认状态筛选：控制左侧任务树徽标统计口径（默认全部） -->
+          <div class="annot-mgr-filter" role="tablist" aria-label="批注确认状态筛选">
+            <button
+              v-for="opt in CONFIRM_FILTERS"
+              :key="opt.value"
+              class="annot-filter-pill"
+              :class="{ active: confirmFilter === opt.value }"
+              :aria-pressed="confirmFilter === opt.value"
+              @click="confirmFilter = opt.value"
+            >{{ opt.label }}</button>
+          </div>
           <button class="annot-mgr-fold" title="收起任务树" @click="treeCollapsed = true">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
           </button>
@@ -42,6 +52,7 @@
               :task="t"
               :depth="0"
               :selected-id="selectedTaskId"
+              :filter="confirmFilter"
               @select="onSelect"
             />
           </template>
@@ -96,8 +107,23 @@ async function loadTasks() {
   if (seq !== loadSeq) return;
   if (res?.ok) localTasks.value = res.data || [];
 }
+/** 确认/取消确认：先就地改本地任务树，让左侧数量点击即变；随后重拉任务树以数据库为准 */
+function patchAnnotationConfirmed(list, annId, confirmed) {
+  let hit = false;
+  for (const t of list || []) {
+    for (const a of t.annotations || []) {
+      if (a.id === annId) { a.confirmed = confirmed ? 1 : 0; hit = true; }
+    }
+    if (patchAnnotationConfirmed(t.subtasks, annId, confirmed)) hit = true;
+  }
+  return hit;
+}
 // 面板内新增/编辑/删除/确认批注后：重拉任务树，左侧计数与右侧便利贴都以最新数据为准（否则弹窗里看到的是打开时的旧快照）
-async function onPanelChanged() {
+async function onPanelChanged(payload) {
+  if (payload?.type === "annotation-confirm" && payload.annotationId) {
+    patchAnnotationConfirmed(localTasks.value, payload.annotationId, payload.confirmed);
+    patchAnnotationConfirmed(props.tasks, payload.annotationId, payload.confirmed);
+  }
   await loadTasks();
   emit("changed");
 }
@@ -121,12 +147,25 @@ function findTaskInTree(tasks, id) {
 
 // 全部模式：选中「全部任务」
 const allMode = computed(() => selectedTaskId.value === ALL_KEY);
-// 全部批注总数（任务树徽标）
+// 确认状态筛选：控制左侧任务树徽标统计口径（全部 / 未确认 / 已确认）
+const CONFIRM_FILTERS = [
+  { value: "all", label: "全部" },
+  { value: "pending", label: "未确认" },
+  { value: "confirmed", label: "已确认" },
+];
+const confirmFilter = ref("all");
+function countByFilter(anns) {
+  const list = anns || [];
+  if (confirmFilter.value === "pending") return list.filter((a) => !a?.confirmed).length;
+  if (confirmFilter.value === "confirmed") return list.filter((a) => !!a?.confirmed).length;
+  return list.length;
+}
+// 全部批注数（任务树徽标，按当前筛选项统计）
 const allAnnCount = computed(() => {
   let n = 0;
   const walk = (list) => {
     for (const t of list || []) {
-      n += (t.annotations || []).length;
+      n += countByFilter(t.annotations);
       walk(t.subtasks);
     }
   };
@@ -164,6 +203,7 @@ function onOpen() {
 
 watch(() => props.modelValue, async (v) => {
   if (!v) return;
+  confirmFilter.value = "all";
   lastWidth = 960;
   await loadTasks();
   onOpen();
@@ -203,11 +243,35 @@ watch(() => props.modelValue, async (v) => {
 .annot-mgr-tree-title {
   flex-shrink: 0;
 }
-.annot-mgr-tree-hint {
+/* 确认状态筛选药丸 */
+.annot-mgr-filter {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.annot-filter-pill {
+  padding: 1px 7px;
+  border: none;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
   font-size: 10.5px;
-  font-weight: 400;
-  color: var(--text-tertiary);
+  font-weight: 500;
+  line-height: 1.6;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-out);
+}
+.annot-filter-pill:hover {
+  color: var(--text);
+  background: var(--border-light);
+}
+.annot-filter-pill.active {
+  background: oklch(0.87 0.10 90);
+  color: #1a1a1a;
+  font-weight: 700;
 }
 /* 折叠/展开按钮 */
 .annot-mgr-fold {

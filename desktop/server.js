@@ -421,7 +421,8 @@ export async function startDesktopServer(opts = {}) {
     }
   });
   const url = `http://127.0.0.1:${port}`;
-  writeDiscoveryFiles(url, token, state.dataDir);
+  // 开发调试模式不写发现文件/程序指针，避免把生产安装版指向开发 electron.exe
+  if (opts.writeDiscovery !== false) writeDiscoveryFiles(url, token, state.dataDir);
   return {
     server,
     port,

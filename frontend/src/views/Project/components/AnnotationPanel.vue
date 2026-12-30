@@ -497,7 +497,7 @@ async function toggleConfirm(ann) {
   if (res?.ok) {
     // 本地乐观更新：立即划线/变绿且保持原位；同时同步全局数据（大屏/小屏/角标一致）
     localOverride.value.set(ann.id, target);
-    emit("changed");
+    emit("changed", { type: "annotation-confirm", annotationId: ann.id, confirmed: target });
   } else {
     toast(res.error || "操作失败", "error");
   }

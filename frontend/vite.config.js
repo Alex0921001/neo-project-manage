@@ -33,6 +33,8 @@ try {
 const IS_V2_BUILD = process.env.NEO_PM_V2_BUILD === "1";
 // 桌面端（Electron）构建模式：产物落 desktop/ui-dist，根路径 base
 const IS_DESKTOP_BUILD = process.env.NEO_PM_DESKTOP_BUILD === "1";
+// 桌面开发调试（desktop/dev.mjs 启动 Vite 时注入）：API 与图标请求代理到桌面本地服务
+const DEV_BACKEND = process.env.NEO_PM_DEV_BACKEND || "";
 
 export default defineConfig(({ mode }) => ({
   plugins: [
@@ -67,6 +69,10 @@ export default defineConfig(({ mode }) => ({
   server: {
     port: 5173,
     strictPort: false,
+    proxy: DEV_BACKEND ? {
+      "/api": { target: DEV_BACKEND, changeOrigin: false },
+      "/icons": { target: DEV_BACKEND, changeOrigin: false },
+    } : undefined,
   },
   define: {
     __BUILD_AT__: JSON.stringify(BUILD_AT),

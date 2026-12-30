@@ -16,7 +16,11 @@
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
       </span>
       <span class="tree-name">{{ task.name }}</span>
-      <span v-if="pendingCount > 0" class="tree-badge">{{ pendingCount }}</span>
+      <span
+        v-if="filteredCount > 0"
+        class="tree-badge"
+        :class="{ 'tree-badge-confirmed': filter === 'confirmed' }"
+      >{{ filteredCount }}</span>
     </div>
     <!-- 子任务递归 -->
     <div v-show="expanded && hasChildren" class="tree-children">
@@ -26,6 +30,7 @@
         :task="sub"
         :depth="depth + 1"
         :selected-id="selectedId"
+        :filter="filter"
         @select="emit('select', $event)"
       />
     </div>
@@ -39,14 +44,21 @@ const props = defineProps({
   task: { type: Object, required: true },
   depth: { type: Number, default: 0 },
   selectedId: { type: String, default: "" },
+  filter: { type: String, default: "all" }, // 批注统计口径：all / pending / confirmed
 });
 const emit = defineEmits(["select"]);
 
-// 顶层默认展开，子级默认折叠
-const expanded = ref(props.depth === 0);
+// 默认全部展开（任意层级），用户可手动收起
+const expanded = ref(true);
 
 const hasChildren = computed(() => (props.task?.subtasks || []).length > 0);
-const pendingCount = computed(() => (props.task?.annotations || []).filter((a) => !a.confirmed).length);
+const filteredCount = computed(() =>
+  (props.task?.annotations || []).filter((a) => {
+    if (props.filter === "pending") return !a?.confirmed;
+    if (props.filter === "confirmed") return !!a?.confirmed;
+    return true;
+  }).length
+);
 const selected = computed(() => props.task.id === props.selectedId);
 
 function toggle() {
@@ -78,7 +90,6 @@ function toggle() {
 }
 .tree-row-done .tree-name {
   color: var(--text-tertiary);
-  text-decoration: line-through;
 }
 .tree-arrow {
   width: 16px;
@@ -116,6 +127,9 @@ function toggle() {
   font-weight: 700;
   line-height: 18px;
   text-align: center;
+}
+.tree-badge-confirmed {
+  background: oklch(0.55 0.13 150);
 }
 .tree-children {
   /* 子级行内缩进由 paddingLeft 控制 */
