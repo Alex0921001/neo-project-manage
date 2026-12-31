@@ -39,7 +39,7 @@
             <svg v-if="!fullscreen" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5a1 1 0 0 0-1 1v4"/><path d="M15 4h4a1 1 0 0 1 1 1v4"/><path d="M9 20H5a1 1 0 0 1-1-1v-4"/><path d="M15 20h4a1 1 0 0 0 1-1v-4"/></svg>
             <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h5V4"/><path d="M20 9h-5V4"/><path d="M4 15h5v5"/><path d="M20 15h-5v5"/></svg>
           </button>
-          <button class="qsn-icon qsn-del" title="删除便签" @mousedown.stop.prevent @click.stop="$emit('delete')">
+          <button v-if="!draft" class="qsn-icon qsn-del" title="删除便签" @mousedown.stop.prevent @click.stop="$emit('delete')">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
           </button>
         </div>
@@ -93,7 +93,7 @@
           </button>
           <input ref="fileInputRef" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple style="display: none" @change="onImageFileChange" />
         </div>
-        <div class="qsn-actions">
+        <div v-if="!draft" class="qsn-actions">
           <button v-if="canReopen" class="qsn-action-btn" @click.stop="$emit('reopen')">撤销</button>
           <button v-if="canConvert" class="qsn-action-btn" @click.stop="$emit('convert')">转正</button>
           <button v-if="task.status === 'active'" class="qsn-action-btn" @click.stop="$emit('complete')">完成</button>
@@ -127,6 +127,8 @@ import {
 const props = defineProps({
   task: { type: Object, required: true },
   autofocus: { type: Boolean, default: false },
+  /** 占位草稿态：尚未落库，不提供删除/完成/转正/归档这些落库动作 */
+  draft: { type: Boolean, default: false },
 });
 const emit = defineEmits([
   "activate",

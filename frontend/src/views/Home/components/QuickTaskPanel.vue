@@ -54,8 +54,20 @@
           @open-project="goProject(t)"
           @autofocus-done="clearAutofocus(t)"
         />
+        <!-- 空态占位便签：没有任何数据时唯一的新增入口，输入失焦即落库转正 -->
+        <QuickStickyNote
+          v-if="showDraft && draft"
+          :key="DRAFT_ID"
+          draft
+          :task="draft"
+          @save-content="onDraftSave"
+          @update-layout="onDraftLayout"
+          @update-color="onDraftColor"
+          @add="onDraftAdd"
+          @preview-image="previewSrc = $event"
+        />
       </div>
-      <div v-if="!visibleTasks.length" class="qtp-canvas-empty">
+      <div v-if="!visibleTasks.length && !showDraft" class="qtp-canvas-empty">
         {{ tasks.length ? "当前筛选下暂无便签" : "暂无临时任务" }}
       </div>
     </div>
@@ -185,6 +197,8 @@ const MIN_H = 160;
 
 // ===== 数据 =====
 const tasks = ref([]);
+// 首次加载完成前不显示空态占位便签，避免未加载时闪一下
+const loaded = ref(false);
 const filter = ref("all");
 const autofocusId = ref("");
 const previewSrc = ref("");
@@ -216,6 +230,7 @@ watch(
 async function load() {
   const res = await listQuickTasks({}, { silent: true });
   if (res?.ok) tasks.value = (res.data || []).map(normalizeTask);
+  loaded.value = true;
 }
 async function refresh() {
   if (refreshing.value) return;
@@ -418,6 +433,108 @@ async function onAddAdjacent(task) {
   emit("changed");
 }
 
+// ===== 空态占位便签：没有任何数据时唯一的新增入口 =====
+const DRAFT_ID = "__draft__";
+const draft = ref(null);
+const showDraft = computed(() => loaded.value && tasks.value.length === 0);
+
+/** 占位便签初始位置：画布可视区左上角（世界坐标 = 视口左上 + 边距 - 平移偏移） */
+function draftSeed() {
+  const w = 340;
+  const h = 260;
+  const margin = 40;
+  return {
+    id: DRAFT_ID,
+    status: "active",
+    content: "",
+    contentHtml: "",
+    color: "",
+    x: Math.round(margin - pan.x),
+    y: Math.round(margin - pan.y),
+    width: w,
+    height: h,
+    zIndex: 1,
+  };
+}
+watch(showDraft, (v) => {
+  draft.value = v ? draftSeed() : null;
+});
+
+function draftHasContent(d) {
+  return !!(String(d?.content || "").trim() || /<img\b/i.test(String(d?.contentHtml || "")));
+}
+
+let draftCommitPromise = null;
+
+/**
+ * 草稿内容落库；空内容不落库，返回新建的真实便签（失败返回 null）。
+ * 并发调用共享同一个请求：失焦保存和点「+」会接连触发，不能建出两条。
+ */
+function commitDraft() {
+  const d = draft.value;
+  if (!d || !draftHasContent(d)) return Promise.resolve(null);
+  if (draftCommitPromise) return draftCommitPromise;
+  const snapshot = {
+    content: d.content,
+    contentHtml: d.contentHtml,
+    color: d.color || "",
+    x: d.x,
+    y: d.y,
+    width: d.width,
+    height: d.height,
+    zIndex: d.zIndex,
+  };
+  draftCommitPromise = createQuickTask(snapshot, { silent: true })
+    .then((res) => {
+      if (!res?.ok) {
+        toast(res?.error || "新建便签失败", "error");
+        return null;
+      }
+      const note = normalizeTask(res.data);
+      tasks.value.push(note);
+      emit("changed");
+      // 等待期间草稿又被改写（慢响应下的连续编辑）：补一次保存，避免丢字
+      if (draft.value && (draft.value.content !== snapshot.content || draft.value.contentHtml !== snapshot.contentHtml)) {
+        updateQuickTask(note.id, { content: draft.value.content, contentHtml: draft.value.contentHtml }, { silent: true });
+      }
+      return note;
+    })
+    .finally(() => {
+      draftCommitPromise = null;
+    });
+  return draftCommitPromise;
+}
+
+function onDraftSave(payload) {
+  const d = draft.value;
+  if (!d) return;
+  d.content = payload.content;
+  d.contentHtml = payload.contentHtml;
+  return commitDraft();
+}
+
+// 拖拽/缩放/换色只改草稿对象，首次落库时一起写入
+function onDraftLayout(patch) {
+  if (!draft.value) return;
+  Object.assign(draft.value, patch);
+}
+function onDraftColor(color) {
+  if (!draft.value) return;
+  draft.value.color = color;
+}
+
+async function onDraftAdd() {
+  const d = draft.value;
+  if (!d) return;
+  // 草稿有内容先落库，落库失败就中止，避免内容丢失
+  if (draftHasContent(d)) {
+    const note = await commitDraft();
+    if (!note) return;
+  }
+  // 按草稿位置在旁边新建第二张（草稿落库后 showDraft 变 false，d 引用仍有效）
+  await onAddAdjacent(d);
+}
+
 const undoMsg = ref(null);
 let undoBusy = false;
 
@@ -430,11 +547,12 @@ function closeUndoMessage() {
 
 function showUndoMessage(snapshot) {
   closeUndoMessage();
-  undoMsg.value = ElMessage({
+  const msg = ElMessage({
     type: "success",
     duration: 0,
-    showClose: false,
+    showClose: true,
     grouping: false,
+    onClose: () => { if (undoMsg.value === msg) undoMsg.value = null; },
     message: h("span", { class: "qtp-undo-msg" }, [
       "已删除便利贴，",
       h(
@@ -447,6 +565,7 @@ function showUndoMessage(snapshot) {
       ),
     ]),
   });
+  undoMsg.value = msg;
 }
 
 async function undoDelete(snapshot) {
