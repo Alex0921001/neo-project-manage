@@ -131,6 +131,10 @@ patchExe(
   stagePkg.version
 );
 
+// 5.1.5) 补沙箱读权限：Electron 45 的沙箱进程要求安装目录对 ALL APPLICATION PACKAGES 可读，
+// 缺失时启动即 FATAL（install_dir_access.cc）。目标目录继承自父级 ACL，父目录缺该条目就会踩到。
+grantSandboxRead(path.join(RELEASE, "win-unpacked"));
+
 // 5.2) 基于已修补的未压缩目录生成 NSIS 安装包
 log("生成 NSIS 安装包 ...");
 execFileSync(process.execPath, [
@@ -146,6 +150,16 @@ execFileSync(process.execPath, [
 });
 
 log("完成，安装包在:", RELEASE);
+
+/** 给目录授予 ALL APPLICATION PACKAGES 读权限（S-1-15-2-1），失败只告警不阻断 */
+function grantSandboxRead(dir) {
+  if (process.platform !== "win32") return;
+  try {
+    execFileSync("icacls", [dir, "/grant", "*S-1-15-2-1:(OI)(CI)(RX)"], { stdio: "pipe" });
+  } catch (e) {
+    log(`grantSandboxRead 失败（不影响打包，安装时由安装器补授权）: ${e.message}`);
+  }
+}
 
 function patchExe(exePath, icoPath, version) {
   const require = createRequire(import.meta.url);
