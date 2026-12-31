@@ -40,7 +40,7 @@ async function waitForHttp(url, timeoutMs = 30000) {
   throw new Error(`等待服务就绪超时: ${url}`);
 }
 
-const dataDir = resolveDataDir();
+const dataDir = process.env.NEO_PM_DEV_DATA_DIR ? path.resolve(process.env.NEO_PM_DEV_DATA_DIR) : resolveDataDir();
 const backend = await startDesktopServer({
   dataDir,
   uiDir: path.join(__dirname, "ui-dist"),
@@ -81,7 +81,10 @@ try {
   console.log(`[dev] vite: ${viteUrl}`);
   const devUrl = `${viteUrl}index.html?desktop=1&token=${encodeURIComponent(backend.token)}`;
   const electronBin = path.join(__dirname, "node_modules", "electron", "dist", "electron.exe");
-  electron = spawn(electronBin, [__dirname, `--dev-url=${devUrl}`], { stdio: "inherit" });
+  // 可选远程调试端口（NEO_PM_DEV_DEBUG_PORT=9222），便于自动化验证，仅开发模式生效
+  const debugPort = process.env.NEO_PM_DEV_DEBUG_PORT ? String(process.env.NEO_PM_DEV_DEBUG_PORT) : "";
+  const args = [...(debugPort ? [`--remote-debugging-port=${debugPort}`] : []), __dirname, `--dev-url=${devUrl}`];
+  electron = spawn(electronBin, args, { stdio: "inherit" });
   electron.on("exit", (code) => shutdown(code ?? 0));
 } catch (err) {
   console.error("[dev] 启动失败:", err?.message || err);

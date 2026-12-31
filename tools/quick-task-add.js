@@ -6,7 +6,7 @@ export const parameters = {
   type: "object",
   required: ["content"],
   properties: {
-    content: { type: "string", description: "临时任务内容（必填，不能为空）" },
+    content: { type: "string", description: "临时任务内容（支持空白内容，传空字符串）" },
   },
 };
 

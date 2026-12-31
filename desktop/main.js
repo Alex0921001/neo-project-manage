@@ -65,7 +65,10 @@ async function runHeadlessServer() {
 function bootElectron() {
   app.setName("neo-project-manage");
   // 独立 userData，避开其他 Electron 应用共用的默认缓存目录；开发模式用单独目录，避免与已安装版单实例锁冲突
-  try { app.setPath("userData", path.join(configDir(), DEV_URL ? "electron-data-dev" : "electron-data")); } catch { /* ignore */ }
+  try {
+    const devUserData = process.env.NEO_PM_DEV_USER_DATA || "electron-data-dev";
+    app.setPath("userData", path.join(configDir(), DEV_URL ? devUserData : "electron-data"));
+  } catch { /* ignore */ }
 
   const gotLock = app.requestSingleInstanceLock();
   if (!gotLock) {
@@ -161,14 +164,14 @@ function createWindow(url) {
       preload: path.join(__dirname, "preload.cjs"),
     },
   });
-  mainWindow.loadURL(url);
   if (DEV_URL) {
-    // 页面 <title> 不带调试后缀，这里阻止覆盖，方便区分调试窗口与已安装版
+    // 页面 <title> 不带调试后缀，在加载前注册并阻止覆盖，方便区分调试窗口与已安装版
     mainWindow.on("page-title-updated", (e) => {
       e.preventDefault();
       mainWindow.setTitle("项目管理（调试）");
     });
   }
+  mainWindow.loadURL(url);
   mainWindow.on("closed", () => {
     mainWindow = null;
   });

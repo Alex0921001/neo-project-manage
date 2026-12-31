@@ -1,7 +1,7 @@
 import { createDataAccess } from "../lib/data.js";
 
 export const name = "delete_quick_tasks";
-export const description = "批量删除临时任务（未完成/已完成/已转化均可直删；已归档任务请走 delete_quick_task_archive）。逐条独立：单条失败不影响其他条，返回成功/失败清单及原因。";
+export const description = "批量删除临时任务（未完成/已完成/已转化/已归档均可直删）。逐条独立：单条失败不影响其他条，返回成功/失败清单及原因。";
 export const parameters = {
   type: "object",
   required: ["ids"],

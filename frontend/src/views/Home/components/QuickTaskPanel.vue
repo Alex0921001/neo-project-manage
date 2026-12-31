@@ -1,126 +1,66 @@
 <template>
-  <div class="qtp-wrap">
-    <div class="qtp-paper">
-      <!-- 左侧装订孔 + 撕口 -->
-      <div class="qtp-gutter qtp-gutter-left">
-        <div class="qtp-holes"><span v-for="i in 7" :key="'l'+i" class="qtp-hole"></span></div>
-        <div class="qtp-tear"></div>
+  <div class="qtp-page">
+    <!-- 第一行：按钮区（左：已归档 + 状态筛选；右：刷新） -->
+    <div class="qtp-toolbar">
+      <div class="qtp-toolbar-left">
+        <button class="qtp-tool-btn" :disabled="arranging" title="将全部便签整理为整齐网格" @click="tidyNotes">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          {{ arranging ? "整理中…" : "一键整理" }}
+        </button>
+        <button class="qtp-tool-btn" @click="openArchive">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+          已归档<span v-if="archTotal > 0" class="qtp-tool-count">({{ archTotal }})</span>
+        </button>
+        <select v-model="filter" class="qtp-filter" title="按状态筛选便签">
+          <option value="all">全部</option>
+          <option value="pending">待完成</option>
+          <option value="done">已完成</option>
+        </select>
       </div>
-
-      <!-- 标题区 -->
-      <div class="qtp-head">
-        <span class="qtp-title">临时任务</span>
-        <button class="qtp-refresh" title="刷新" @click="refresh">
+      <div class="qtp-toolbar-right">
+        <button class="qtp-tool-btn qtp-refresh-btn" title="刷新" :disabled="refreshing" @click="refresh">
           <svg :class="{ 'spin-once': spinOnce }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" @animationend="spinOnce = false"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
         </button>
       </div>
-      <div class="qtp-sub">随手记 · 想到什么写什么</div>
-
-      <!-- 未完成列表（横格线，带序号；末尾固定空行，点击输入） -->
-      <div class="qtp-lines">
-        <div
-          v-for="(t, idx) in activeList"
-          :key="t.id"
-          class="qtp-line-row"
-          @click="startEdit(t, $event)"
-        >
-          <template v-if="editId === t.id">
-            <span class="qtp-idx">{{ idx + 1 }}.</span>
-            <textarea
-              ref="editInput"
-              v-model="editText"
-              class="qtp-edit-input"
-              rows="1"
-              @click.stop
-              @keydown.enter.exact="onEditEnter(t, $event)"
-              @keydown.esc="cancelEdit"
-              @keydown.up="onEditNav(t, $event)"
-              @keydown.down="onEditNav(t, $event)"
-              @blur="onEditBlur(t)"
-              @input="fitEditHeight"
-            ></textarea>
-            <!-- 编辑态常驻气泡：保存前先同步编辑内容；删除在最右 -->
-            <span class="qtp-ops qtp-ops-static" @click.stop>
-              <button class="qtp-act qtp-green" @mousedown.prevent @click="bubbleDone(t)">【完成】</button>
-              <button class="qtp-act qtp-green" @mousedown.prevent @click="bubbleConvert(t)">【转正式】</button>
-              <button class="qtp-act qtp-red" @mousedown.prevent @click="removeEmpty(t.id)">【删除】</button>
-            </span>
-          </template>
-          <template v-else>
-            <span class="qtp-idx">{{ idx + 1 }}.</span>
-            <div class="qtp-line-content">
-              <span class="qtp-text">{{ t.content }}</span>
-              <span class="qtp-ops" @click.stop>
-                <button class="qtp-act qtp-green" @click.stop="markDone(t)">【完成】</button>
-                <button class="qtp-act qtp-green" @click.stop="openConvert(t)">【转正式】</button>
-              </span>
-            </div>
-          </template>
-        </div>
-        <!-- 列表末尾固定空行：点击该行出现输入框 -->
-        <div
-          v-if="!inlineInput"
-          class="qtp-line-row qtp-newline-row"
-          title="点击输入"
-          @click="startInline"
-        ></div>
-        <!-- 新增输入行（点击末尾空行后原位出现）：多行输入，shift+回车换行 -->
-        <div v-else class="qtp-line-row qtp-inline-row">
-          <span class="qtp-idx">{{ activeList.length + 1 }}.</span>
-          <textarea
-            ref="inlineInputRef"
-            v-model="inputText"
-            class="qtp-edit-input qtp-new-input"
-            rows="1"
-            placeholder="回车即存 · Shift + 回车换行"
-            @keydown.enter.exact="onNewEnter"
-            @keydown.up="onNewNav"
-            @keydown.esc="hideInline"
-            @blur="onInlineBlur"
-            @input="fitEditHeight"
-          ></textarea>
-        </div>
-      </div>
-
-      <!-- 已完成折叠区 -->
-      <div class="qtp-fold" :class="{ open: foldOpen }">
-        <div class="qtp-fold-head" @click="foldOpen = !foldOpen">
-          <span class="qtp-arrow">▶</span>
-          <span>已完成<span class="qtp-count-tag">{{ doneList.length }}</span></span>
-          <span class="qtp-btns" @click.stop>
-            <button class="qtp-act" @click="archiveAll">【全部归档】</button>
-            <button class="qtp-act qtp-green" @click="openArchive">【已归档({{ archTotal }})】</button>
-          </span>
-        </div>
-        <div class="qtp-fold-body">
-          <div
-            v-for="(t, idx) in doneList"
-            :key="t.id"
-            class="qtp-done-row"
-            :class="{ 'qtp-highlight': activeDoneId === t.id }"
-            @click="toggleDoneOps(t)"
-          >
-            <span class="qtp-idx">{{ idx + 1 }}.</span>
-            <div class="qtp-line-content">
-              <span class="qtp-done-text">{{ t.content }}</span>
-              <span class="qtp-ops" :class="{ 'qtp-ops-open': activeDoneId === t.id }" @click.stop>
-                <button v-if="t.status === 'done'" class="qtp-act" @click.stop="reopenTask(t)">【退回】</button>
-                <button v-if="t.status === 'done'" class="qtp-act qtp-green" @click.stop="openConvert(t)">【转正式】</button>
-                <button class="qtp-act" @click.stop="archiveOne(t)">【归档】</button>
-                <button class="qtp-act qtp-red" @click.stop="removeEmpty(t.id)">【删除】</button>
-              </span>
-            </div>
-            <span v-if="t.status === 'converted'" class="qtp-conv-tag" title="打开目标项目" @click.stop="goProject(t)">→ {{ t.convertedProject }}</span>
-          </div>
-          <div v-if="!doneList.length" class="qtp-empty">空空如也</div>
-        </div>
-      </div>
-
-      <!-- 底部脚注 -->
-      <div class="qtp-foot">当前共记 {{ tasks.length }} 条，未完成 {{ activeList.length }} 条</div>
     </div>
 
-    <!-- 转正式任务弹窗（公共 FormDialog） -->
+    <!-- 第二行：无限画布；空白处拖动平移页面 -->
+    <div
+      ref="canvasRef"
+      class="qtp-canvas"
+      :class="{ 'is-panning': panning }"
+      @mousedown="onCanvasMouseDown"
+      @dragover.prevent
+      @drop.prevent
+      @contextmenu.prevent
+    >
+      <div class="qtp-world" :style="worldStyle">
+        <QuickStickyNote
+          v-for="t in visibleTasks"
+          :key="t.id"
+          :task="t"
+          :autofocus="autofocusId === t.id"
+          @activate="onActivate(t)"
+          @save-content="onSaveContent(t, $event)"
+          @update-layout="onUpdateLayout(t, $event)"
+          @add="onAddAdjacent(t)"
+          @delete="onDelete(t)"
+          @complete="onComplete(t)"
+          @archive="onArchive(t)"
+          @convert="openConvert(t)"
+          @reopen="onReopen(t)"
+          @update-color="onUpdateColor(t, $event)"
+          @preview-image="previewSrc = $event"
+          @open-project="goProject(t)"
+          @autofocus-done="clearAutofocus(t)"
+        />
+      </div>
+      <div v-if="!visibleTasks.length" class="qtp-canvas-empty">
+        {{ tasks.length ? "当前筛选下暂无便签" : "暂无临时任务" }}
+      </div>
+    </div>
+
+    <!-- 转正式任务弹窗 -->
     <FormDialog
       v-model:show="convShow"
       title="转为正式任务"
@@ -149,8 +89,8 @@
       </el-form-item>
     </FormDialog>
 
-    <!-- 已归档弹窗（公共 FloatPanel，纸感） -->
-    <FloatPanel v-model="archShow" title="已归档的临时任务" :default-width="660" :default-height="520">
+    <!-- 已归档弹窗 -->
+    <FloatPanel v-model="archShow" title="已归档的临时任务" :default-width="680" :default-height="540">
       <div class="qtp-arch-body">
         <div class="qtp-searchrow">
           <el-input
@@ -160,7 +100,7 @@
             :prefix-icon="SearchIcon"
             @input="onArchSearch"
           />
-          <button class="qtp-act qtp-red qtp-act-lg" @click="deleteAllArch">【删除全部】</button>
+          <button class="qtp-arch-danger" @click="deleteAllArch">删除全部</button>
         </div>
         <div class="qtp-table-wrap">
           <table class="qtp-table">
@@ -169,23 +109,28 @@
             </thead>
             <tbody>
               <tr v-for="t in archItems" :key="t.id">
-                <td class="qtp-c-main" v-html="highlightKeyword(t.content, archKeyword)"></td>
+                <td class="qtp-c-main"><div class="qtp-arch-rich" v-html="archivedHtml(t)"></div></td>
                 <td class="qtp-c-time">{{ fmtTime(t.doneAt) }}</td>
                 <td class="qtp-c-time">{{ fmtTime(t.archivedAt) }}</td>
                 <td>
                   <span v-if="t.convertedProject" class="qtp-link">→ {{ t.convertedProject }}</span>
                   <span v-else>—</span>
                 </td>
-                <td><button class="qtp-act qtp-red" @click="deleteArch(t)">【删除】</button></td>
+                <td>
+                  <div class="qtp-arch-actions">
+                    <button class="qtp-arch-undo" @click="unarchiveArch(t)">撤销归档</button>
+                    <button class="qtp-arch-del" @click="deleteArch(t)">删除</button>
+                  </div>
+                </td>
               </tr>
               <tr v-if="!archItems.length">
-                <td colspan="5" class="qtp-empty">无匹配数据</td>
+                <td colspan="5" class="qtp-arch-empty">无匹配数据</td>
               </tr>
             </tbody>
           </table>
         </div>
         <div class="qtp-pager">
-          <span class="qtp-arch-total">共 {{ archTotal }} 条（后端分页 · 每页 {{ archPageSize }} 条）</span>
+          <span class="qtp-arch-total">共 {{ archTotal }} 条（每页 {{ archPageSize }} 条）</span>
           <button :disabled="archPage <= 1" @click="archGo(archPage - 1)">‹</button>
           <button
             v-for="p in archPages"
@@ -197,51 +142,81 @@
         </div>
       </div>
     </FloatPanel>
+
+    <!-- 图片全屏预览 -->
+    <Teleport to="body">
+      <div v-if="previewSrc" class="qtp-lightbox" @click="previewSrc = ''">
+        <img :src="previewSrc" alt="预览图片" />
+        <button class="qtp-lightbox-close" title="关闭（Esc）" @click.stop="previewSrc = ''">×</button>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick, h } from "vue";
+import { ElMessage } from "element-plus";
 import { Search as SearchIcon } from "@element-plus/icons-vue";
-import { listQuickTasks, createQuickTask, updateQuickTask, deleteQuickTask, archiveQuickTask, archiveQuickTasks, convertQuickTask, listArchivedQuickTasks, deleteArchivedQuickTasks, deleteArchivedAll } from "../../../api/modules/quickTask.js";
+import {
+  listQuickTasks,
+  createQuickTask,
+  updateQuickTask,
+  deleteQuickTask,
+  restoreQuickTask,
+  archiveQuickTask,
+  unarchiveQuickTask,
+  convertQuickTask,
+  listArchivedQuickTasks,
+  deleteArchivedQuickTasks,
+  deleteArchivedAll,
+} from "../../../api/modules/quickTask.js";
 import { listProjects } from "../../../api/modules/project.js";
 import { toast } from "../../../toast.js";
-import { highlightKeyword } from "../../../utils/jump.js";
+import { confirmDialog } from "../../../utils/confirm.js";
+import { sanitizeNoteHtml, plainToHtml, packQuickNotes } from "../../../utils/quickNote.js";
 import FormDialog from "../../../components/FormDialog.vue";
 import FloatPanel from "../../../components/FloatPanel.vue";
-import { confirmDialog } from "../../../utils/confirm.js";
+import QuickStickyNote from "./QuickStickyNote.vue";
 
 const emit = defineEmits(["open-project", "changed", "count-change"]);
 
+const MIN_W = 220;
+const MIN_H = 160;
+
 // ===== 数据 =====
 const tasks = ref([]);
-const inputText = ref("");
-const inlineInput = ref(false);
-const inlineInputRef = ref(null);
-const editId = ref(null);
-const editText = ref("");
-const foldOpen = ref(false);
+const filter = ref("all");
+const autofocusId = ref("");
+const previewSrc = ref("");
+
+function normalizeTask(t) {
+  return {
+    ...t,
+    x: Number.isFinite(Number(t?.x)) ? Number(t.x) : 40,
+    y: Number.isFinite(Number(t?.y)) ? Number(t.y) : 40,
+    width: Math.max(MIN_W, Number.isFinite(Number(t?.width)) ? Number(t.width) : 340),
+    height: Math.max(MIN_H, Number.isFinite(Number(t?.height)) ? Number(t.height) : 260),
+    zIndex: Number.isFinite(Number(t?.zIndex)) ? Number(t.zIndex) : 0,
+  };
+}
 
 const activeList = computed(() => tasks.value.filter((t) => t.status === "active"));
-const doneList = computed(() => tasks.value.filter((t) => t.status === "done" || t.status === "converted"));
+const visibleTasks = computed(() => {
+  if (filter.value === "pending") return tasks.value.filter((t) => t.status === "active");
+  if (filter.value === "done") return tasks.value.filter((t) => t.status === "done" || t.status === "converted");
+  return tasks.value;
+});
 
-// 顶部 tab 角标：未完成条数变化时上报（页签不在顶部时也能同步计数）
-watch(() => activeList.value.length, (n) => emit("count-change", n), { immediate: true });
+watch(
+  () => activeList.value.length,
+  (n) => emit("count-change", n),
+  { immediate: true }
+);
 
 async function load() {
-  const res = await listQuickTasks();
-  if (res?.ok) {
-    tasks.value = res.data || [];
-  }
+  const res = await listQuickTasks({}, { silent: true });
+  if (res?.ok) tasks.value = (res.data || []).map(normalizeTask);
 }
-function fmtTime(iso) {
-  if (!iso) return "—";
-  return iso.slice(0, 16).replace("T", " ");
-}
-
-// ===== 刷新（点击图标转一圈） =====
-const refreshing = ref(false);
-const spinOnce = ref(false);
 async function refresh() {
   if (refreshing.value) return;
   refreshing.value = true;
@@ -252,235 +227,301 @@ async function refresh() {
     refreshing.value = false;
   }
 }
+const refreshing = ref(false);
+const spinOnce = ref(false);
 
-// ===== 新增（点击末尾固定空行触发） =====
-function startInline() {
-  cancelEdit(); // 编辑态与新增行互斥
-  inlineInput.value = true;
-  nextTick(() => inlineInputRef.value?.focus());
-}
-function hideInline() {
-  inlineInput.value = false;
-  inputText.value = "";
-}
-// blur 且无内容时收起；有内容点击 outside 直接提交后收起（连续输入只在回车路径保持，避免输入框常驻造成困惑）
-async function onInlineBlur() {
-  if (inputText.value.trim()) {
-    const ok = await addTask(false);
-    if (ok) hideInline();
-  } else {
-    hideInline();
+// ===== 画布平移（视口位置本地持久化，刷新后保持上次视角）=====
+const PAN_KEY = "neo-pm-quick-canvas-pan";
+let savedPan = { x: 0, y: 0 };
+try {
+  const p = JSON.parse(localStorage.getItem(PAN_KEY) || "null");
+  if (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))) savedPan = { x: Number(p.x), y: Number(p.y) };
+} catch { /* ignore */ }
+const pan = reactive(savedPan);
+const panning = ref(false);
+const canvasRef = ref(null);
+let panStart = null;
+const worldStyle = computed(() => ({ transform: `translate(${pan.x}px, ${pan.y}px)` }));
+
+function blurActiveEditor() {
+  const ae = document.activeElement;
+  if (ae && ae.isContentEditable) {
+    try { ae.blur(); } catch { /* ignore */ }
   }
 }
-// 输入法选词回车（isComposing）不触发提交，否则中文打字过程会被误存
-function onNewEnter(e) {
-  if (e.isComposing || e.keyCode === 229) return;
-  e.preventDefault();
-  addTask();
+function onCanvasMouseDown(e) {
+  if (e.button !== 0) return;
+  if (e.target.closest(".qsn")) return;
+  blurActiveEditor();
+  panning.value = true;
+  panStart = { clientX: e.clientX, clientY: e.clientY, x: pan.x, y: pan.y };
+  window.addEventListener("mousemove", onPanMove);
+  window.addEventListener("mouseup", onPanUp);
 }
-function onEditEnter(t, e) {
-  if (e.isComposing || e.keyCode === 229) return;
-  e.preventDefault();
-  saveEdit(t.id).then(() => startInline()); // 保存后唤出末尾新增输入框，与新增态样式对齐
+function onPanMove(e) {
+  if (!panStart) return;
+  pan.x = panStart.x + (e.clientX - panStart.clientX);
+  pan.y = panStart.y + (e.clientY - panStart.clientY);
+}
+function savePan() {
+  try { localStorage.setItem(PAN_KEY, JSON.stringify({ x: Math.round(pan.x), y: Math.round(pan.y) })); } catch { /* ignore */ }
+}
+function onPanUp() {
+  panStart = null;
+  panning.value = false;
+  window.removeEventListener("mousemove", onPanMove);
+  window.removeEventListener("mouseup", onPanUp);
+  savePan();
 }
 
-// ===== 新增 =====
-// refocus：回车提交后留在输入框连续记录；outside 提交时拉走焦点
-// 返回是否成功，供 outside 路径决定是否收起输入行
-async function addTask(refocus = true) {
-  const v = inputText.value.trim();
-  if (!v) return false;
-  const res = await createQuickTask({ content: v });
+function maxZ() {
+  return tasks.value.reduce((m, t) => Math.max(m, Number(t.zIndex) || 0), 0);
+}
+function ensureInView(note) {
+  const canvas = canvasRef.value;
+  if (!canvas) return;
+  const cw = canvas.clientWidth;
+  const ch = canvas.clientHeight;
+  const margin = 20;
+  const left = note.x + pan.x;
+  const top = note.y + pan.y;
+  if (left < margin) pan.x += margin - left;
+  else if (left + note.width > cw - margin) pan.x -= left + note.width - (cw - margin);
+  if (top < margin) pan.y += margin - top;
+  else if (top + note.height > ch - margin) pan.y -= top + note.height - (ch - margin);
+}
+
+// ===== 便签操作 =====
+// ===== 一键整理：按创建顺序把全部便签排成不重叠网格，重置视口并落库 =====
+const arranging = ref(false);
+async function tidyNotes() {
+  if (arranging.value) return;
+  if (!tasks.value.length) return;
+  arranging.value = true;
+  try {
+    const packed = packQuickNotes(tasks.value, canvasRef.value?.clientWidth || 1200);
+    const byId = new Map(tasks.value.map((t) => [t.id, t]));
+    for (const p of packed) {
+      const t = byId.get(p.id);
+      if (!t) continue;
+      t.x = p.x;
+      t.y = p.y;
+      t.zIndex = p.zIndex;
+    }
+    pan.x = 0;
+    pan.y = 0;
+    savePan();
+    const results = await Promise.all(
+      packed.map((p) => updateQuickTask(p.id, { x: p.x, y: p.y, zIndex: p.zIndex }, { silent: true }))
+    );
+    const failed = results.filter((r) => !r?.ok);
+    if (failed.length) {
+      toast(`已整理 ${packed.length - failed.length} 张，${failed.length} 张保存失败`, "warn");
+      await load();
+    }
+  } finally {
+    arranging.value = false;
+  }
+}
+
+async function onActivate(task) {
+  const othersMax = tasks.value.reduce((m, t) => (t.id === task.id ? m : Math.max(m, Number(t.zIndex) || 0)), 0);
+  if ((Number(task.zIndex) || 0) > othersMax) return;
+  const z = Math.max(othersMax, Number(task.zIndex) || 0) + 1;
+  task.zIndex = z;
+  const res = await updateQuickTask(task.id, { zIndex: z }, { silent: true });
+  if (!res?.ok) toast(res?.error || "层级保存失败", "error");
+}
+
+// 便签内容保存中的请求：完成/归档/转正式前先等待落库，避免刚输入的内容丢失
+const saveChains = new Map();
+function flushTaskSave(taskId) {
+  const p = saveChains.get(taskId);
+  return p ? p.catch(() => {}) : Promise.resolve();
+}
+function onSaveContent(task, payload) {
+  const prev = { content: task.content, contentHtml: task.contentHtml };
+  task.content = payload.content;
+  task.contentHtml = payload.contentHtml;
+  const p = updateQuickTask(
+    task.id,
+    { content: payload.content, contentHtml: payload.contentHtml },
+    { silent: true }
+  ).then((res) => {
+    if (!res?.ok) {
+      task.content = prev.content;
+      task.contentHtml = prev.contentHtml;
+      toast(res?.error || "保存失败", "error");
+    }
+  });
+  saveChains.set(task.id, p);
+  p.finally(() => {
+    if (saveChains.get(task.id) === p) saveChains.delete(task.id);
+  });
+}
+
+async function onUpdateColor(task, color) {
+  const prev = task.color || "";
+  task.color = color;
+  const res = await updateQuickTask(task.id, { color }, { silent: true });
+  if (!res?.ok) {
+    task.color = prev;
+    toast(res?.error || "颜色保存失败", "error");
+  }
+}
+
+async function onUpdateLayout(task, patch) {
+  Object.assign(task, patch);
+  const res = await updateQuickTask(task.id, patch, { silent: true });
+  if (!res?.ok) {
+    toast(res?.error || "位置保存失败", "error");
+    load();
+  }
+}
+
+async function onAddAdjacent(task) {
+  const canvas = canvasRef.value;
+  const cw = canvas?.clientWidth || 1200;
+  const ch = canvas?.clientHeight || 800;
+  const gap = 16;
+  const leftSpace = task.x + pan.x;
+  const rightSpace = cw - (task.x + task.width + pan.x);
+  let nx;
+  const fitsRight = rightSpace >= task.width + gap;
+  const fitsLeft = leftSpace >= task.width + gap;
+  if (fitsRight && (!fitsLeft || rightSpace >= leftSpace)) nx = task.x + task.width + gap;
+  else if (fitsLeft) nx = task.x - gap - task.width;
+  else if (rightSpace >= leftSpace) nx = task.x + task.width + gap;
+  else nx = task.x - gap - task.width;
+
+  const z = maxZ() + 1;
+  const res = await createQuickTask(
+    {
+      content: "",
+      contentHtml: "",
+      x: nx,
+      y: task.y,
+      width: task.width,
+      height: task.height,
+      zIndex: z,
+    },
+    { silent: true }
+  );
+  if (!res?.ok) {
+    toast(res?.error || "新建便签失败", "error");
+    return;
+  }
+  const note = normalizeTask(res.data);
+  tasks.value.push(note);
+  ensureInView(note);
+  autofocusId.value = note.id;
+  emit("changed");
+}
+
+const undoMsg = ref(null);
+let undoBusy = false;
+
+function closeUndoMessage() {
+  if (undoMsg.value) {
+    try { undoMsg.value.close(); } catch { /* ignore */ }
+    undoMsg.value = null;
+  }
+}
+
+function showUndoMessage(snapshot) {
+  closeUndoMessage();
+  undoMsg.value = ElMessage({
+    type: "success",
+    duration: 0,
+    showClose: false,
+    grouping: false,
+    message: h("span", { class: "qtp-undo-msg" }, [
+      "已删除便利贴，",
+      h(
+        "a",
+        {
+          style: "color:var(--el-color-primary);font-weight:600;cursor:pointer;text-decoration:none;",
+          onClick: () => undoDelete(snapshot),
+        },
+        "撤回删除"
+      ),
+    ]),
+  });
+}
+
+async function undoDelete(snapshot) {
+  if (undoBusy || !snapshot) return;
+  undoBusy = true;
+  try {
+    const res = await restoreQuickTask(snapshot, { silent: true });
+    if (!res?.ok) {
+      toast(res?.error || "撤回删除失败", "error");
+      return;
+    }
+    const restored = normalizeTask(res.data);
+    if (!tasks.value.some((t) => t.id === restored.id)) {
+      tasks.value.push(restored);
+      tasks.value.sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+    }
+    closeUndoMessage();
+    emit("changed");
+  } finally {
+    undoBusy = false;
+  }
+}
+
+const deletingIds = new Set();
+async function onDelete(task) {
+  if (deletingIds.has(task.id)) return;
+  deletingIds.add(task.id);
+  let snapshot;
+  let res;
+  try {
+    await flushTaskSave(task.id);
+    snapshot = JSON.parse(JSON.stringify(task));
+    res = await deleteQuickTask(task.id, { silent: true });
+  } finally {
+    deletingIds.delete(task.id);
+  }
   if (res?.ok) {
-    inputText.value = "";
-    await load(); // 立即拉取新数据，否则要等下一次 load 才出现
+    tasks.value = tasks.value.filter((t) => t.id !== task.id);
     emit("changed");
-    nextTick(() => {
-      // 任何提交路径都复位输入框高度，否则 outside 提交后输入行残留多行高度、与上下行错位
-      if (inlineInputRef.value) fitEditHeight({ target: inlineInputRef.value });
-      if (refocus) inlineInputRef.value?.focus();
-    });
+    showUndoMessage(snapshot);
   } else {
-    toast(res?.error || "记录失败", "error");
-    return false;
-  }
-  return true;
-}
-
-// ===== 完成 / 退回（完成后通知父级刷新 tab 角标数字） =====
-async function markDone(t) {
-  const res = await updateQuickTask(t.id, { action: "complete" });
-  if (res?.ok) { await load(); emit("changed"); }
-  else toast(res?.error || "操作失败", "error");
-}
-async function reopenTask(t) {
-  const res = await updateQuickTask(t.id, { action: "reopen" });
-  if (res?.ok) { await load(); emit("changed"); }
-  else toast(res?.error || "操作失败", "error");
-}
-// 编辑态气泡按钮：先把编辑内容落库再执行动作（mousedown.prevent 阻断 blur，避免双写）
-async function bubbleDone(t) {
-  if (!editText.value.trim()) return; // 空内容走 outside 删除路径
-  await saveEdit(t.id);
-  markDone(t);
-}
-function bubbleConvert(t) {
-  if (editText.value.trim()) saveEdit(t.id);
-  openConvert(t);
-}
-
-// ===== 点击即编辑（光标定位到点击处）与空行即删 =====
-function startEdit(t, e, forcedPos) {
-  hideInline(); // 编辑态与新增行互斥
-  if (editId.value === t.id) return;
-  editId.value = t.id;
-  editText.value = t.content;
-  // 光标定位必须在点击时同步计算：此刻 DOM 还是显示态，caretRangeFromPoint 才能命中原文文本节点；
-  // 拖到 nextTick 后 DOM 已变 textarea，坐标只能落到输入框上，永远 fallback 末尾
-  let pos = forcedPos;
-  if (pos == null) {
-    pos = editText.value.length;
-    try {
-      const range = e ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
-      if (range && range.startContainer.nodeType === Node.TEXT_NODE) pos = range.startOffset;
-    } catch (_) { /* 降级末尾 */ }
-  }
-  nextTick(() => {
-    const el = document.querySelector(".qtp-edit-input");
-    if (!el) return;
-    fitEditHeight({ target: el });
-    el.focus();
-    el.setSelectionRange(pos, pos);
-  });
-}
-
-// ===== 上下键导航（仿 Word：逐视觉行移动，首行 ↑ / 末行 ↓ 才跨任务） =====
-// 用 mirror 测量光标所在视觉行：textarea 有软换行，逻辑行（\n）≠ 视觉行，
-// 只看 \n 会导致长文字在中间视觉行按 ↑ 也被误判为首行而跳任务
-function visualCaretTop(el, pos) {
-  const div = document.createElement("div");
-  const cs = getComputedStyle(el);
-  Object.assign(div.style, {
-    position: "absolute",
-    visibility: "hidden",
-    whiteSpace: "pre-wrap",
-    wordBreak: "break-all",
-    width: el.clientWidth + "px",
-    font: cs.font,
-    lineHeight: cs.lineHeight,
-    letterSpacing: cs.letterSpacing,
-    padding: cs.padding,
-    border: "none",
-    margin: "0",
-  });
-  const mark = document.createElement("span");
-  mark.textContent = "\u200b";
-  div.append(document.createTextNode(el.value.slice(0, pos)), mark);
-  document.body.append(div);
-  const top = mark.offsetTop;
-  div.remove();
-  return top;
-}
-function onEditNav(t, e) {
-  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-  const el = e.target;
-  if (e.key === "ArrowUp") {
-    if (visualCaretTop(el, el.selectionStart) > visualCaretTop(el, 0) + 1) return; // 非视觉首行，默认上移
-    e.preventDefault();
-    jumpNeighbor(t, -1);
-  } else {
-    if (visualCaretTop(el, el.selectionStart) < visualCaretTop(el, el.value.length) - 1) return; // 非视觉末行
-    e.preventDefault();
-    jumpNeighbor(t, 1);
-  }
-}
-async function jumpNeighbor(t, dir) {
-  const list = activeList.value;
-  const idx = list.findIndex((x) => x.id === t.id);
-  const next = list[idx + dir];
-  if (!next) return;
-  await saveEdit(t.id); // 先保存当前行（乐观，含空即删），再切到相邻行
-  startEdit(next, null, dir < 0 ? next.content.length : 0); // ↑ 落上一条末尾，↓ 落下一条开头
-}
-// 新增行 ↑：有文字先提交再跳上一条末尾；无文字不建任务直接跳上一条末尾。↓ 已在末尾不处理
-function onNewNav(e) {
-  if (e.key !== "ArrowUp") return;
-  const el = e.target;
-  if (el.value && visualCaretTop(el, el.selectionStart) > visualCaretTop(el, 0) + 1) return;
-  e.preventDefault();
-  const list = activeList.value;
-  const last = list[list.length - 1];
-  if (!last) return;
-  if (inputText.value.trim()) addTask(false);
-  startEdit(last, null, last.content.length);
-}
-// 编辑框随内容自动增高（沿 30px 横格线）
-function fitEditHeight(e) {
-  const el = e.target;
-  el.style.height = "auto";
-  el.style.height = Math.max(30, el.scrollHeight) + "px";
-}
-function cancelEdit() {
-  editId.value = null;
-  editText.value = "";
-}
-// 保存（回车或 blur 触发）：内容非空更新；清空 = 直接删除该条（无需确认）
-// 乐观更新：先改本地，再发请求；失败回滚。避免编辑态退出后旧内容闪现
-async function saveEdit(id, val) {
-  const v = (val ?? editText.value).trim();
-  if (!v) { await removeEmpty(id); return; }
-  cancelEdit();
-  const target = tasks.value.find((t) => t.id === id);
-  const prevContent = target?.content;
-  if (target) target.content = v;
-  const res = await updateQuickTask(id, { content: v });
-  if (!res?.ok) {
-    if (target && prevContent !== undefined) target.content = prevContent;
-    toast(res?.error || "保存失败", "error");
-  }
-}
-// 编辑态失焦（点击 outside）：内容变了 = 保存，清空 = 删除，未变 = 静默退出
-function onEditBlur(t) {
-  if (editId.value !== t.id) return; // 已由其他路径处理（回车保存/Esc 后 DOM 移除触发）
-  const v = editText.value.trim();
-  if (!v) { removeEmpty(t.id); return; }
-  if (v === t.content) { cancelEdit(); return; }
-  saveEdit(t.id, v);
-}
-// 乐观删除：先从本地移除再发请求，失败回滚。避免先闪现旧内容再消失
-async function removeEmpty(id) {
-  cancelEdit();
-  activeDoneId.value = null;
-  const prev = tasks.value;
-  tasks.value = tasks.value.filter((t) => t.id !== id);
-  const res = await deleteQuickTask(id);
-  if (!res?.ok) {
-    tasks.value = prev;
     toast(res?.error || "删除失败", "error");
-  } else {
-    emit("changed");
   }
 }
 
-// ===== 删除二次确认（归档数据破坏性操作用；未完成草稿清空即删无需确认） =====
-// ===== 删除二次确认（归档数据破坏性操作用）=====
-async function askDelete(message, action) {
-  const ok = await confirmDialog({ message, confirmText: "确认删除" });
-  if (ok && action) await action();
+async function onComplete(task) {
+  await flushTaskSave(task.id);
+  const res = await updateQuickTask(task.id, { action: "complete" }, { silent: true });
+  if (res?.ok) {
+    Object.assign(task, normalizeTask(res.data));
+    emit("changed");
+  } else {
+    toast(res?.error || "操作失败", "error");
+  }
 }
-
-// ===== 归档 =====
-async function archiveOne(t) {
-  const res = await archiveQuickTask(t.id);
-  if (res?.ok) { await load(); loadArchCount(); emit("changed"); }
-  else toast(res?.error || "归档失败", "error");
+async function onReopen(task) {
+  await flushTaskSave(task.id);
+  const res = await updateQuickTask(task.id, { action: "reopen" }, { silent: true });
+  if (res?.ok) {
+    Object.assign(task, normalizeTask(res.data));
+    emit("changed");
+  } else {
+    toast(res?.error || "操作失败", "error");
+  }
 }
-async function archiveAll() {
-  const n = doneList.value.length;
-  if (!n) { toast("没有可归档的数据", "error"); return; }
-  const res = await archiveQuickTasks({ all: true });
-  if (res?.ok) { await load(); loadArchCount(); emit("changed"); }
-  else toast(res?.error || "归档失败", "error");
+async function onArchive(task) {
+  await flushTaskSave(task.id);
+  const res = await archiveQuickTask(task.id, { silent: true });
+  if (res?.ok) {
+    tasks.value = tasks.value.filter((t) => t.id !== task.id);
+    await loadArchCount();
+    emit("changed");
+  } else {
+    toast(res?.error || "归档失败", "error");
+  }
 }
 
 // ===== 转正式任务 =====
@@ -495,12 +536,12 @@ const convRules = {
 const projectOptions = ref([]);
 
 async function openConvert(t) {
+  await flushTaskSave(t.id);
   convTarget.value = t;
-  convForm.name = t.content;
+  convForm.name = t.content || "";
   convForm.projectId = "";
   convForm.priority = "P3";
   convShow.value = true;
-  // 全量项目，排除已归档
   const res = await listProjects();
   if (res?.ok) {
     projectOptions.value = (res.data || []).filter((p) => !p.archived);
@@ -509,11 +550,17 @@ async function openConvert(t) {
 async function doConvert() {
   convSaving.value = true;
   try {
-    const res = await convertQuickTask(convTarget.value.id, { projectId: convForm.projectId, name: convForm.name, priority: convForm.priority });
+    const res = await convertQuickTask(convTarget.value.id, {
+      projectId: convForm.projectId,
+      name: convForm.name,
+      priority: convForm.priority,
+    });
     if (res?.ok) {
       convShow.value = false;
-      await load();
-      loadArchCount();
+      const updated = normalizeTask(res.data.quickTask);
+      const idx = tasks.value.findIndex((t) => t.id === updated.id);
+      if (idx >= 0) tasks.value[idx] = updated;
+      else await load();
       emit("changed");
     } else {
       toast(res?.error || "转化失败", "error");
@@ -525,23 +572,9 @@ async function doConvert() {
 function goProject(t) {
   if (t.convertedProjectId) emit("open-project", t.convertedProjectId);
 }
-
-// ===== 已完成行点击激活气泡（非 hover）：点击行常驻，点击别处收起 =====
-const activeDoneId = ref(null);
-function toggleDoneOps(t) {
-  activeDoneId.value = activeDoneId.value === t.id ? null : t.id;
+function clearAutofocus(t) {
+  if (autofocusId.value === t.id) autofocusId.value = "";
 }
-function onDocClick(e) {
-  if (!e.target.closest(".qtp-done-row")) activeDoneId.value = null;
-}
-onMounted(() => {
-  document.addEventListener("click", onDocClick);
-  load();
-  loadArchCount();
-});
-onBeforeUnmount(() => {
-  document.removeEventListener("click", onDocClick);
-});
 
 // ===== 已归档弹窗 =====
 const archShow = ref(false);
@@ -554,15 +587,27 @@ let archTimer = null;
 
 const archPages = computed(() => Math.max(1, Math.ceil(archTotal.value / archPageSize)));
 
+function fmtTime(iso) {
+  if (!iso) return "—";
+  return iso.slice(0, 16).replace("T", " ");
+}
+function archivedHtml(t) {
+  const rich = sanitizeNoteHtml(t?.contentHtml || "");
+  if (rich) return rich;
+  if (!t?.content) return '<span class="qtp-arch-blank">（空白）</span>';
+  return plainToHtml(t.content || "");
+}
 function loadArchCount() {
-  // 复用归档接口取 total 做角标
-  listArchivedQuickTasks({ page: 1, pageSize: 1 }).then((res) => {
+  return listArchivedQuickTasks({ page: 1, pageSize: 1 }, { silent: true }).then((res) => {
     if (res?.ok) archTotal.value = res.data.total || 0;
   });
 }
 async function loadArchived() {
-  const kw = encodeURIComponent(archKeyword.value.trim());
-  const res = await listArchivedQuickTasks({ page: archPage.value, pageSize: archPageSize, keyword: kw });
+  const res = await listArchivedQuickTasks({
+    page: archPage.value,
+    pageSize: archPageSize,
+    keyword: archKeyword.value.trim(),
+  }, { silent: true });
   if (res?.ok) {
     archItems.value = res.data.items || [];
     archTotal.value = res.data.total || 0;
@@ -576,255 +621,300 @@ function openArchive() {
 }
 function onArchSearch() {
   clearTimeout(archTimer);
-  archTimer = setTimeout(() => { archPage.value = 1; loadArchived(); }, 250);
+  archTimer = setTimeout(() => {
+    archPage.value = 1;
+    loadArchived();
+  }, 250);
 }
 function archGo(p) {
   archPage.value = p;
   loadArchived();
 }
+async function unarchiveArch(t) {
+  const res = await unarchiveQuickTask(t.id, { silent: true });
+  if (!res?.ok) {
+    toast(res?.error || "撤销归档失败", "error");
+    return;
+  }
+  await Promise.all([loadArchived(), loadArchCount(), load()]);
+  emit("changed");
+}
+
 async function deleteArch(t) {
-  askDelete("确认删除该条归档？", async () => {
-    const res = await deleteArchivedQuickTasks({ id: t.id });
-    if (res?.ok) await loadArchived();
-    else toast(res?.error || "删除失败", "error");
-  });
+  const ok = await confirmDialog({ message: "确认删除该条归档？", confirmText: "确认删除" });
+  if (!ok) return;
+  const res = await deleteArchivedQuickTasks({ id: t.id }, { silent: true });
+  if (res?.ok) await loadArchived();
+  else toast(res?.error || "删除失败", "error");
 }
 async function deleteAllArch() {
   if (!archTotal.value) { toast("没有可删除的数据", "error"); return; }
-  askDelete(`确认删除全部 ${archTotal.value} 条归档？`, async () => {
-    const res = await deleteArchivedAll();
-    if (res?.ok) { archPage.value = 1; await loadArchived(); }
-    else toast(res?.error || "删除失败", "error");
-  });
+  const ok = await confirmDialog({ message: `确认删除全部 ${archTotal.value} 条归档？`, confirmText: "确认删除" });
+  if (!ok) return;
+  const res = await deleteArchivedAll({}, { silent: true });
+  if (res?.ok) {
+    archPage.value = 1;
+    await loadArchived();
+  } else {
+    toast(res?.error || "删除失败", "error");
+  }
 }
 
-defineExpose({ load });</script>
+function onKeydown(e) {
+  if (e.key === "Escape" && previewSrc.value) previewSrc.value = "";
+}
+
+onMounted(() => {
+  document.addEventListener("keydown", onKeydown);
+  load();
+  loadArchCount();
+});
+onBeforeUnmount(() => {
+  closeUndoMessage();
+  document.removeEventListener("keydown", onKeydown);
+  clearTimeout(archTimer);
+  window.removeEventListener("mousemove", onPanMove);
+  window.removeEventListener("mouseup", onPanUp);
+});
+
+defineExpose({ load, refresh });
+</script>
 
 <style scoped>
-.qtp-wrap {
+.qtp-page {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  /* 隐藏滚动条但保留滚动能力 */
-  scrollbar-width: none;
-  padding: 18px 22px;
   display: flex;
   flex-direction: column;
-}
-.qtp-wrap::-webkit-scrollbar { display: none; }
-.qtp-paper {
-  flex: 1 0 auto; /* basis 取内容高度：内容多时纸张自然撑长，少时拉伸占满 */
-  display: flex;
-  flex-direction: column;
-  background: #ffffff;
-  border: 1px solid #e0d7c6;
-  border-radius: 6px;
-  position: relative;
-  box-shadow: 0 3px 14px rgba(95, 87, 77, 0.1);
-  padding: 20px 30px 16px 60px;
-  font-family: 'Noto Serif SC', var(--font-serif, serif);
-  color: #5f574d;
-  box-sizing: border-box;
-}
-/* 装订孔 + 撕口（仅左侧）：样式对齐 ProjectCard */
-.qtp-gutter { position: absolute; top: 8px; bottom: 8px; width: 30px; pointer-events: none; }
-.qtp-gutter-left { left: 0; }
-.qtp-tear {
-  position: absolute; top: 0; bottom: 0; width: 1px;
-  background-image: linear-gradient(to bottom, #d6ccb8 0, #d6ccb8 4px, transparent 4px, transparent 8px);
-  background-size: 1px 8px;
-  background-repeat: repeat-y;
-}
-.qtp-gutter-left .qtp-tear { left: 26px; }
-.qtp-holes {
-  position: absolute; top: 0; bottom: 0; left: 0; width: 22px;
-  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-  padding: 6px 0;
-}
-.qtp-hole {
-  width: 14px; height: 14px; border-radius: 50%;
   background: var(--bg);
-  box-shadow:
-    inset 0 1px 3px rgba(0, 0, 0, 0.16),
-    inset 0 -1px 2px rgba(255, 255, 255, 0.6),
-    inset 0 0 0 1px #d6ccb8;
-  flex: none;
 }
-/* 标题 */
-.qtp-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
-.qtp-title { font-family: 'EB Garamond', 'Noto Serif SC', serif; font-size: 19px; font-weight: 600; letter-spacing: 1px; color: oklch(0.5 0.16 28); }
-.qtp-refresh {
-  margin-left: auto;
-  border: none; background: none; cursor: pointer;
-  color: #9a9186; padding: 3px; border-radius: 4px;
-  display: inline-flex; align-items: center;
+/* 第一行按钮区 */
+.qtp-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px 10px;
 }
-.qtp-refresh:hover { color: #537d96; background: rgba(83, 125, 150, 0.08); }
-/* 点击后转一圈（animationend 复位） */
-.qtp-refresh .spin-once { animation: qtp-spin 0.5s cubic-bezier(0.4, 0, 0.2, 1) 1; }
-@keyframes qtp-spin { to { transform: rotate(360deg); } }
-.qtp-sub { font-size: 11.5px; color: #9a9186; margin-bottom: 12px; font-family: var(--el-font-family, sans-serif); }
-/* 横格行 */
-.qtp-lines {
-  flex: 1;
-  /* 空白区域延续横格线，保持整张纸连续（30px 网格与行高对齐） */
-  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 29px, #e0d7c6 29px, #e0d7c6 30px);
+.qtp-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
-.qtp-line-row {
-  display: flex; align-items: flex-start; gap: 8px;
-  min-height: 30px;
-  position: relative;
+.qtp-toolbar-right { display: flex; align-items: center; gap: 8px; }
+.qtp-tool-btn {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px;
+  border: 1px solid var(--border-light);
+  border-radius: 7px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 140ms ease;
 }
-.qtp-inline-row { background-color: transparent; }
-/* 列表末尾固定空行：点击输入 */
-.qtp-newline-row { cursor: text; }
-/* 新增输入框：透明底与纸面一致，placeholder 提示操作 */
-.qtp-new-input::placeholder { color: #c9c0b2; }
-/* 全文常显：文字沿 30px 横格线多行铺开；padding 与编辑框一致，进入编辑不跳字 */
-.qtp-line-content {
-  flex: 1; min-width: 0;
-  font-size: 13.5px; line-height: 30px; word-break: break-all;
-  padding: 0 4px;
+.qtp-tool-btn:hover {
+  color: var(--text);
+  border-color: var(--border);
+  background: var(--bg-hover);
 }
-.qtp-text { white-space: pre-wrap; }
-.qtp-done-text { white-space: pre-wrap; }
-/* 操作气泡：hover 时浮出行上方，不占文档流，避免文字多时硬塞一行按钮跳行；
-   top 足够高避免遮挡本行/上一行文字 */
-.qtp-ops {
-  display: none;
-  position: absolute;
-  right: 0;
-  top: -34px;
-  z-index: 6;
-  background: #fffdf8;
-  border: 1px solid #e0d7c6;
-  border-radius: 6px;
-  box-shadow: 0 3px 10px rgba(95, 87, 77, 0.16);
-  padding: 2px 8px;
-  line-height: 26px;
-  white-space: nowrap;
-}
-/* 气泡显示：编辑态常驻（.qtp-ops-static）、已完成行点击激活（.qtp-ops-open），不用 hover */
-.qtp-ops-static,
-.qtp-ops-open { display: inline-flex !important; align-items: center; gap: 4px; }
-/* 条目序号 */
-.qtp-idx {
-  flex: none; width: 26px;
-  font-family: 'EB Garamond', 'Noto Serif SC', serif;
-  font-size: 12.5px; color: #b3a996;
-  text-align: right; line-height: 30px;
-  user-select: none;
-}
-/* 时间：已完成行不再展示时间 */
-.qtp-act {
-  font-family: 'Noto Serif SC', var(--font-serif, serif);
-  font-size: 12px; color: #537d96; cursor: pointer;
-  padding: 1px 3px; letter-spacing: 0.5px;
-  border: none; background: none;
-  border-bottom: 1px dashed transparent;
-}
-.qtp-act:hover { border-bottom: 1px dashed #537d96; }
-.qtp-act.qtp-green { color: #4a6b4a; }
-.qtp-act.qtp-green:hover { border-bottom-color: #4a6b4a; }
-.qtp-act.qtp-red { color: #8b2c1f; }
-.qtp-act.qtp-red:hover { border-bottom-color: #8b2c1f; }
-.qtp-act-lg { font-size: 13px; }
-.qtp-edit-input {
-  flex: 1; min-width: 0;
-  border: none; outline: none; resize: none;
-  background: transparent;
-  font-family: inherit; font-size: 13.5px; color: #5f574d;
-  padding: 0 4px; box-sizing: border-box;
-  line-height: 30px; height: 30px;
-  display: block; overflow: hidden;
-}
-/* 已完成折叠区 */
-.qtp-fold { margin-top: 16px; flex: none; }
-.qtp-fold-head {
-  display: flex; align-items: center; gap: 8px; cursor: pointer;
-  font-size: 12.5px; color: #9a9186; user-select: none; padding-bottom: 6px;
-}
-.qtp-arrow { transition: transform 0.18s; display: inline-block; font-size: 10px; }
-.qtp-fold.open .qtp-arrow { transform: rotate(90deg); }
-.qtp-fold-body { display: none; }
-.qtp-fold.open .qtp-fold-body { display: block; }
-.qtp-fold-head .qtp-btns { margin-left: auto; display: flex; gap: 6px; }
-.qtp-count-tag {
-  display: inline-block; font-size: 11px; color: #9a9186;
-  font-family: 'JetBrains Mono', monospace; margin-left: 4px;
-}
-.qtp-done-row {
-  display: flex; align-items: flex-start; gap: 8px;
-  min-height: 30px;
-  position: relative;
-  border-radius: 4px;
-  cursor: default;
-}
-/* 已完成行：悬浮/点击高亮；点击激活气泡后高亮常驻 */
-.qtp-done-row:hover { background: rgba(83, 125, 150, 0.06); }
-.qtp-done-row:active,
-.qtp-done-row.qtp-highlight { background: rgba(83, 125, 150, 0.12); }
-.qtp-done-text {
-  font-size: 13px; color: #b3a996;
-  text-decoration: line-through; text-decoration-color: rgba(154, 145, 134, 0.55);
+.qtp-tool-btn:disabled { opacity: 0.55; cursor: default; }
+.qtp-tool-count { color: var(--accent-warm-hover); font-weight: 600; }
+.qtp-filter {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-light);
+  border-radius: 7px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
   cursor: pointer;
 }
-.qtp-conv-tag {
-  font-size: 11px; color: #4a6b4a; white-space: nowrap;
-  font-family: inherit; letter-spacing: 0.5px; cursor: pointer; flex: none;
+.qtp-filter:focus { border-color: var(--text-tertiary); }
+.qtp-refresh-btn { width: 30px; padding: 0; justify-content: center; }
+.qtp-refresh-btn .spin-once { animation: qtp-spin 0.5s cubic-bezier(0.4, 0, 0.2, 1) 1; }
+@keyframes qtp-spin { to { transform: rotate(360deg); } }
+
+/* 第二行：无限画布 */
+.qtp-canvas {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  background: var(--bg);
+  touch-action: none;
 }
-.qtp-empty {
-  font-size: 12.5px; color: #c9c0b2; padding: 16px 4px; text-align: center;
-  font-family: var(--el-font-family, sans-serif);
+.qtp-canvas.is-panning { cursor: grabbing; }
+.qtp-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
 }
-/* 底部脚注 */
-.qtp-foot {
-  margin-top: 14px; padding-top: 10px; border-top: 1px solid #e0d7c6;
-  font-size: 11px; color: #9a9186; letter-spacing: 0.5px;
-  flex: none;
+.qtp-canvas-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  pointer-events: none;
 }
-/* 归档弹窗内容 */
-.qtp-arch-body { padding: 14px 16px; height: 100%; display: flex; flex-direction: column; box-sizing: border-box; }
-.qtp-searchrow { display: flex; gap: 10px; margin-bottom: 12px; align-items: flex-end; flex-shrink: 0; }
-.qtp-searchrow .el-input { flex: 1; }
-/* 表格区滚动：弹窗拉多高都只滚表格区，搜索框与分页条固定 */
-.qtp-table-wrap { flex: 1; min-height: 0; overflow-y: auto; }
-.qtp-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.qtp-table th {
-  text-align: left; font-weight: 500; color: #9a9186; font-size: 11px;
-  padding: 7px 8px; border-bottom: 1px solid #e0d7c6; background: #faf6ec;
-  white-space: nowrap; letter-spacing: 1px;
+
+/* 转正式任务弹窗沿用原样式 */
+/* 已归档弹窗 */
+.qtp-arch-body {
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  gap: 10px;
 }
-.qtp-table td { padding: 8px; border-bottom: 1px solid #efe8d8; color: #5f574d; vertical-align: middle; }
-/* 操作列不折行，避免【删除】按钮换行 */
-.qtp-table th:last-child,
-.qtp-table td:last-child { white-space: nowrap; }
-.qtp-c-main {
-  min-width: 160px; white-space: pre-wrap; word-break: break-all;
+.qtp-searchrow { display: flex; align-items: center; gap: 8px; }
+.qtp-arch-danger {
+  flex: 0 0 auto;
+  height: 30px;
+  min-width: 80px;
+  padding: 0 14px;
+  white-space: nowrap;
+  border: 1px solid #e7c6c6;
+  border-radius: 6px;
+  background: #fff;
+  color: #b33a3a;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
 }
-/* 归档搜索命中高亮：与 Ctrl+F 搜索弹窗同款（warm 黄底加粗） */
-.qtp-arch-body :deep(mark) {
-  background: var(--accent-warm-subtle);
-  color: var(--accent-warm-hover);
-  border-radius: 2px;
-  padding: 0 1px;
+.qtp-arch-danger:hover { background: #fdecec; }
+.qtp-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+}
+.qtp-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.qtp-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-hover);
+  text-align: left;
   font-weight: 600;
+  color: var(--text-secondary);
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-light);
+  white-space: nowrap;
 }
-.qtp-c-time {
-  font-family: 'JetBrains Mono', monospace; font-size: 10.5px;
-  white-space: nowrap; color: #b3a996;
+.qtp-table tbody td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-light);
+  vertical-align: top;
 }
-.qtp-link { color: #4a6b4a; cursor: pointer; }
+.qtp-table tbody tr:last-child td { border-bottom: none; }
+.qtp-c-main { max-width: 280px; }
+.qtp-arch-rich { font-size: 12.5px; line-height: 1.5; color: var(--text); word-break: break-word; }
+.qtp-arch-rich :deep(img) { max-width: 88px; max-height: 64px; border-radius: 3px; vertical-align: middle; margin: 1px; }
+.qtp-arch-rich :deep(p), .qtp-arch-rich :deep(div) { margin: 0 0 2px; }
+.qtp-arch-rich :deep(ul), .qtp-arch-rich :deep(ol) { margin: 2px 0; padding-left: 18px; }
+.qtp-arch-blank { color: var(--text-tertiary); }
+.qtp-c-time { color: var(--text-tertiary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.qtp-link { color: #537d96; }
+.qtp-arch-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.qtp-arch-undo {
+  border: none;
+  background: transparent;
+  color: #537d96;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0;
+  font-family: inherit;
+}
+.qtp-arch-undo:hover { text-decoration: underline; }
+.qtp-arch-del {
+  border: none;
+  background: transparent;
+  color: #b33a3a;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0;
+  font-family: inherit;
+}
+.qtp-arch-del:hover { text-decoration: underline; }
+.qtp-arch-empty { text-align: center; padding: 30px 12px !important; color: var(--text-tertiary); }
 .qtp-pager {
-  display: flex; align-items: center; gap: 6px; margin-top: 12px; padding-top: 0;
-  font-size: 12px; color: #9a9186; justify-content: flex-end;
-  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
-.qtp-arch-total { margin-right: auto; font-size: 11.5px; }
+.qtp-arch-total { margin-right: auto; color: var(--text-tertiary); font-size: 11.5px; }
 .qtp-pager button {
-  border: 1px solid #e0d7c6; background: #fff; border-radius: 4px;
-  min-width: 26px; height: 24px; cursor: pointer; font-size: 12px; color: #9a9186;
+  min-width: 24px;
+  height: 24px;
+  border: 1px solid var(--border-light);
+  border-radius: 4px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
 }
-.qtp-pager button.cur { background: #537d96; border-color: #537d96; color: #fff; }
-.qtp-pager button:disabled { opacity: 0.35; cursor: default; }
+.qtp-pager button.cur { border-color: var(--accent-warm); color: var(--accent-warm-hover); font-weight: 700; }
+.qtp-pager button:disabled { opacity: 0.45; cursor: default; }
+</style>
+
+<style>
+/* 图片全屏预览（Teleport 到 body，需全局样式） */
+.qtp-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 6000;
+  background: rgba(18, 16, 12, 0.86);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-out;
+}
+.qtp-lightbox img {
+  max-width: 94vw;
+  max-height: 92vh;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
+}
+.qtp-lightbox-close {
+  position: absolute;
+  top: 18px;
+  right: 22px;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.qtp-lightbox-close:hover { background: rgba(255, 255, 255, 0.26); }
 </style>

@@ -25,12 +25,15 @@ test("临时任务批量：create 整体回滚 / update·delete 逐条独立 + �
   assert.equal(created.length, 3);
   assert.ok(created.every((t) => t.status === "active"));
 
-  // 2. 批量创建：内容缺失 → 整体回滚
+  // 2. 批量创建：非法项 → 整体回滚（空白内容本身允许保存）
   assert.throws(() => data.createQuickTasks([
     { content: "会回滚的随手记" },
-    { content: "   " },
+    null,
   ]), /第 2 个临时任务/);
   assert.equal(data.listQuickTasks().length, 3, "整体回滚后不应产生新任务");
+  const blank = data.createQuickTask({ content: "" });
+  assert.equal(blank.content, "");
+  data.deleteQuickTask(blank.id);
 
   // 3. 批量创建：空列表 / 超 50 拒绝
   assert.throws(() => data.createQuickTasks([]), /不能为空/);
@@ -65,16 +68,15 @@ test("临时任务批量：create 整体回滚 / update·delete 逐条独立 + �
   assert.equal(conv.failed.length, 1);
   assert.match(conv.failed[0].error, /已转化的任务不可退回/);
 
-  // 6. 批量删除：逐条独立 + 重复 ID + 归档防呆
+  // 6. 批量删除：逐条独立 + 重复 ID + 已归档/已转化均可删
   data.archiveQuickTask(q1.id); // q1 done → archived
   const del = data.deleteQuickTasks([q1.id, q2.id, q3.id, q3.id, ""]);
-  assert.equal(del.success.length, 2);
-  assert.equal(del.success[0].id, q2.id);
-  assert.equal(del.failed.length, 3);
-  assert.match(del.failed[0].error, /归档弹窗/);  // q1 已归档
-  assert.match(del.failed[1].error, /不存在/);    // q3 重复删除
-  assert.match(del.failed[2].error, /缺少临时任务 ID/);
-  assert.equal(data.listQuickTasks().length, 0); // q2/q3 已删，q1 归档不在主列表
+  assert.equal(del.success.length, 3);
+  assert.deepEqual(del.success.map((s) => s.id), [q1.id, q2.id, q3.id]);
+  assert.equal(del.failed.length, 2);
+  assert.match(del.failed[0].error, /不存在/);    // q3 重复删除
+  assert.match(del.failed[1].error, /缺少临时任务 ID/);
+  assert.equal(data.listQuickTasks().length, 0);
 
   // 7. 边界：空列表 / 超 50 拒绝
   assert.throws(() => data.updateQuickTasks([]), /不能为空/);

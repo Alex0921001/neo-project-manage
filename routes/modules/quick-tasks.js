@@ -58,10 +58,29 @@ export function registerQuickTasksRoutes(app, data) {
     }
   });
 
+  // 撤回删除：用删除前快照恢复原便签（保留 id / 状态 / 布局）
+  app.post("/api/quick-tasks/restore", async (c) => {
+    try {
+      const body = await c.req.json();
+      return c.json({ ok: true, data: data.restoreQuickTask(body) });
+    } catch (e) {
+      return c.json({ ok: false, error: e.message }, 400);
+    }
+  });
+
   // 单条归档
   app.post("/api/quick-tasks/:id/archive", (c) => {
     try {
       return c.json({ ok: true, data: data.archiveQuickTask(c.req.param("id")) });
+    } catch (e) {
+      return c.json({ ok: false, error: e.message }, 400);
+    }
+  });
+
+  // 撤销归档：归档态恢复到已完成（已转正恢复为已转正）
+  app.post("/api/quick-tasks/:id/unarchive", (c) => {
+    try {
+      return c.json({ ok: true, data: data.unarchiveQuickTask(c.req.param("id")) });
     } catch (e) {
       return c.json({ ok: false, error: e.message }, 400);
     }

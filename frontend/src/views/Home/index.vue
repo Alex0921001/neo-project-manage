@@ -12,6 +12,7 @@
     <!-- 临时任务页（不归属任何项目） -->
     <QuickTaskPage
       v-if="tab === 'inbox'"
+      ref="quickPageRef"
       @open-project="$emit('open-project', $event)"
       @changed="onChildChanged"
       @count-change="quickCount = $event"
@@ -86,6 +87,7 @@ const projectCount = ref(0);
 const customerCount = ref(0);
 const allPageRef = ref(null);
 const customerPageRef = ref(null);
+const quickPageRef = ref(null);
 
 async function load() {
   const res = await listProjectSets();
@@ -131,6 +133,9 @@ async function refresh() {
   await load();
   await loadQuickCount();
   await loadCustomerCount();
+  // 首页用 v-show 常驻，返回首页时需主动重拉当前常驻页数据，避免停留在旧状态
+  quickPageRef.value?.refresh?.();
+  customerPageRef.value?.load?.();
   allPageRef.value?.refresh();
 }
 

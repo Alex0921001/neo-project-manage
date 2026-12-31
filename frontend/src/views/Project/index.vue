@@ -274,6 +274,7 @@
       v-model="customerDetailShow"
       :customer="activeCustomer"
       @open-project="(id) => $emit('open-project', id)"
+      @count-change="onCustomerDetailCountChange"
     />
 
     <!-- 批注管理大屏弹窗（任务 tab 右上角按钮打开） -->
@@ -351,6 +352,10 @@ function onGraphJump(payload) {
 function openCustomerDetail(customer) {
   activeCustomer.value = customer;
   customerDetailShow.value = true;
+}
+// 客户明细内调整关联项目后，刷新项目头部的客户标签
+function onCustomerDetailCountChange(payload) {
+  if (payload?.field === "projectCount") loadProject();
 }
 
 const p = ref(null);
