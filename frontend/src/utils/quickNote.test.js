@@ -47,4 +47,10 @@ describe("临时任务便签富文本工具", () => {
     expect(out[2]).toEqual({ id: "c", x: 768, y: 40, zIndex: 3 });
     expect(out[3]).toEqual({ id: "d", x: 40, y: 364, zIndex: 4 });
   });
+
+  it("packQuickNotes 支持自定义初始边距（对齐工具条）", () => {
+    const tasks = [{ id: "a", createdAt: "2026-01-01", width: 300, height: 200 }];
+    const out = packQuickNotes(tasks, 1200, { marginLeft: 20, marginTop: 12 });
+    expect(out[0]).toEqual({ id: "a", x: 20, y: 12, zIndex: 1 });
+  });
 });

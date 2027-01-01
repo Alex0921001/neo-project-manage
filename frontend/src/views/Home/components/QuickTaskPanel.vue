@@ -1,7 +1,7 @@
 <template>
   <div class="qtp-page">
     <!-- 第一行：按钮区（左：已归档 + 状态筛选；右：刷新） -->
-    <div class="qtp-toolbar">
+    <div ref="toolbarRef" class="qtp-toolbar">
       <div class="qtp-toolbar-left">
         <button class="qtp-tool-btn" :disabled="arranging" title="将全部便签整理为整齐网格" @click="tidyNotes">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
@@ -255,6 +255,7 @@ try {
 const pan = reactive(savedPan);
 const panning = ref(false);
 const canvasRef = ref(null);
+const toolbarRef = ref(null);
 let panStart = null;
 const worldStyle = computed(() => ({ transform: `translate(${pan.x}px, ${pan.y}px)` }));
 
@@ -314,7 +315,11 @@ async function tidyNotes() {
   if (!tasks.value.length) return;
   arranging.value = true;
   try {
-    const packed = packQuickNotes(tasks.value, canvasRef.value?.clientWidth || 1200);
+    // 初始位置对齐工具条：「一键整理」按钮到左边/上边的距离 = 工具条左右、上内边距
+    const tbStyle = toolbarRef.value ? getComputedStyle(toolbarRef.value) : null;
+    const marginLeft = Math.round(parseFloat(tbStyle?.paddingLeft) || 20);
+    const marginTop = Math.round(parseFloat(tbStyle?.paddingTop) || 12);
+    const packed = packQuickNotes(tasks.value, canvasRef.value?.clientWidth || 1200, { marginLeft, marginTop });
     const byId = new Map(tasks.value.map((t) => [t.id, t]));
     for (const p of packed) {
       const t = byId.get(p.id);

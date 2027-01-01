@@ -113,16 +113,18 @@ export function noteInitialHtml(task) {
  * 一键整理：按创建顺序把便签排成不重叠的网格（保留各自宽高，超出视口宽度自动换行）
  * @param {Array} tasks 全部未归档便签
  * @param {number} viewportWidth 画布可视宽度
+ * @param {{marginLeft?: number, marginTop?: number}} [options] 初始位置边距（默认 40/40）
  * @returns {Array<{id,x,y,zIndex}>}
  */
-export function packQuickNotes(tasks, viewportWidth) {
+export function packQuickNotes(tasks, viewportWidth, options = {}) {
   const list = Array.isArray(tasks) ? tasks.filter(Boolean) : [];
-  const margin = 40;
+  const marginLeft = Number.isFinite(Number(options.marginLeft)) ? Math.max(0, Number(options.marginLeft)) : 40;
+  const marginTop = Number.isFinite(Number(options.marginTop)) ? Math.max(0, Number(options.marginTop)) : 40;
   const gap = 24;
   const minW = 220;
   const minH = 160;
   const width = Number(viewportWidth) > 0 ? Number(viewportWidth) : 1200;
-  const rightLimit = Math.max(margin + minW, width - margin);
+  const rightLimit = Math.max(marginLeft + minW, width - marginLeft);
   const sorted = [...list].sort((a, b) => {
     const ta = String(a.createdAt || "");
     const tb = String(b.createdAt || "");
@@ -130,14 +132,14 @@ export function packQuickNotes(tasks, viewportWidth) {
     return String(a.id || "").localeCompare(String(b.id || ""));
   });
   const out = [];
-  let x = margin;
-  let y = margin;
+  let x = marginLeft;
+  let y = marginTop;
   let rowH = 0;
   sorted.forEach((t, i) => {
     const w = Math.max(minW, Number(t.width) || 340);
     const h = Math.max(minH, Number(t.height) || 260);
-    if (x > margin && x + w > rightLimit) {
-      x = margin;
+    if (x > marginLeft && x + w > rightLimit) {
+      x = marginLeft;
       y += rowH + gap;
       rowH = 0;
     }
