@@ -44,8 +44,8 @@
     <!-- 字典管理页 -->
     <DictPage v-else-if="tab === 'dict'" @changed="load" />
 
-      <!-- 设置页（数据目录 + 版本信息） -->
-      <SettingsPage v-else-if="tab === 'settings'" />
+      <!-- 设置页（数据目录 + 版本信息 + 数据导入导出） -->
+      <SettingsPage v-else-if="tab === 'settings'" @changed="load" />
     </div>
   </div>
 </template>

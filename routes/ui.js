@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { createDataAccess } from "../lib/data.js";
 import { registerProjectSetsRoutes } from "./modules/project-sets.js";
 import { registerDictsRoutes } from "./modules/dicts.js";
+import { registerTransferRoutes } from "./modules/transfer.js";
 import { existsSafe } from "../lib/safe-fs.js";
 import { registerProjectsRoutes } from "./modules/projects.js";
 import { registerTasksRoutes } from "./modules/tasks.js";
@@ -156,6 +157,7 @@ export default function registerPluginUiRoutes(app, ctx) {
   // ===== Domain API（按职责分模块注册） =====
   registerProjectSetsRoutes(app, data);
   registerDictsRoutes(app, data);
+  registerTransferRoutes(app, data);
   registerProjectsRoutes(app, data);
   registerTasksRoutes(app, data);
   registerAnnotationsRoutes(app, data);
