@@ -172,7 +172,8 @@ async function handleApi(method, p, q, body, res) {
 
   // 页面初始化依赖
   if (p === "/project-sets" && method === "GET") return json(res, 200, { ok: true, data: data.listProjectSetsWithCounts ? data.listProjectSetsWithCounts() : data.listProjectSets() });
-  if (p === "/project-sets" && method === "POST") return json(res, 200, { ok: true, data: data.createProjectSet(body) });
+  if (p === "/dicts/categories" && method === "GET") return json(res, 200, { ok: true, data: data.listDictCategories() });
+  if (p === "/dicts/items" && method === "GET") return json(res, 200, { ok: true, data: q.categoryId ? data.listDictItems(q.categoryId) : [] });
   if (p === "/quick-tasks") return json(res, 200, { ok: true, data: data.listQuickTasks() });
   if (p === "/members") return json(res, 200, { ok: true, data: data.listMembers() });
   if (p === "/version") return json(res, 200, { ok: true, data: { version: "3.4.1-smoke", source: "smoke", loadedAt: new Date().toISOString() } });

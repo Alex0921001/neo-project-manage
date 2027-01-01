@@ -17,13 +17,15 @@ const toolCtx = { dataDir: tmpDir, log: console };
 
 // 动态加载全部工具
 const TOOL_FILES = [
-  "list-project-sets", "list-projects",
-  "create-project-set", "create-project", "create-task", "create-tasks",
+  "list-dict-categories", "create-dict-categories", "update-dict-categories", "delete-dict-categories",
+  "list-dict-items", "create-dict-items", "update-dict-items", "delete-dict-items",
+  "list-projects",
+  "create-project", "create-task", "create-tasks",
   "create-annotation", "create-annotations",
   "get-project", "get-task", "list-tasks", "list-annotations",
-  "update-project-set", "update-project", "update-task", "update-annotation",
+  "update-project", "update-task", "update-annotation",
   "delete-annotations", "delete-tasks", "delete-task", "delete-annotation",
-  "delete-project", "delete-project-set",
+  "delete-project",
  // 新工具
   "list-project-files", "get-project-file",
   "link-project-session", "list-project-sessions", "unlink-project-session",
@@ -66,12 +68,16 @@ async function run(toolName, input) {
 
 test("工具全链路：集→项目→任务→批注→更新→删除+清理", async () => {
   // 1. 只读（无参）
-  const sets0 = await run("list_project_sets", {});
+  const cats0 = await run("list_dict_categories", {});
+  const sets0 = await run("list_dict_items", { categoryCode: "project_set" });
   const projs0 = await run("list_projects", {});
-  assert.ok(typeof sets0 === "string" && typeof projs0 === "string");
+  assert.ok(typeof cats0 === "string" && typeof sets0 === "string" && typeof projs0 === "string");
+  assert.match(cats0, /project_set/, "应有内置项目集分类");
 
-  // 2. 创建项目集
-  const setTxt = await run("create_project_set", { name: "AT-工具测试集" });
+  // 2. 创建项目集（字典批量工具：project_set 分类）
+  const setTxt = await run("create_dict_items", {
+    items: [{ categoryCode: "project_set", name: "AT-工具测试集", value: "AT-工具测试集" }],
+  });
   const setId = firstId(setTxt);
   assert.match(setTxt, /AT-工具测试集/);
 
@@ -133,7 +139,7 @@ test("工具全链路：集→项目→任务→批注→更新→删除+清理"
   assert.match(projAnnKw, /第一条批注/);
 
   // 8. 更新
-  const upSet = await run("update_project_set", { id: setId, name: "AT-改名集" });
+  const upSet = await run("update_dict_items", { items: [{ id: setId, name: "AT-改名集" }] });
   assert.match(upSet, /AT-改名集/);
   const upProj = await run("update_project", { id: projId, name: "AT-改名项目", status: "已完成" });
   assert.match(upProj, /AT-改名项目/);
@@ -157,10 +163,10 @@ test("工具全链路：集→项目→任务→批注→更新→删除+清理"
   const annsAfter = await run("list_annotations", { taskId });
   assert.ok(annsAfter.includes("暂无可批注") || annsAfter.includes("暂无"), "任务删除后批注级联清理");
   await run("delete_project", { id: projId });
-  await run("delete_project_set", { id: setId });
+  await run("delete_dict_items", { ids: [setId] });
 
   // 10. 清理后只读为空
-  const setsAfter = await run("list_project_sets", {});
+  const setsAfter = await run("list_dict_items", { categoryCode: "project_set" });
   assert.ok(!setsAfter.includes("AT-工具测试集"), "项目集已清理");
 });
 
@@ -182,7 +188,9 @@ test("工具错误场景：非法输入应抛错", async () => {
 // ===== 新工具冒烟（总结/会话/文件/批注 kind） =====
 test("V2.0 工具：summarize_project / ask_project / 会话 / 文件资产", async () => {
   // 建集→项目→任务→批注（含 kind）→总结
-  const setTxt = await run("create_project_set", { name: "V2工具集" });
+  const setTxt = await run("create_dict_items", {
+    items: [{ categoryCode: "project_set", name: "V2工具集", value: "V2工具集" }],
+  });
   const setId = firstId(setTxt);
   const projTxt = await run("create_project", { name: "V2工具项目", projectSetId: setId });
   const projId = firstId(projTxt);
@@ -284,7 +292,7 @@ test("V2.0 工具：summarize_project / ask_project / 会话 / 文件资产", as
   // 清理
   await run("delete_task", { projectId: projId, id: t5Id }); // 已完成任务需先删（项目删除限制）
   await run("delete_project", { id: projId });
-  await run("delete_project_set", { id: setId });
+  await run("delete_dict_items", { ids: [setId] });
 });
 
 test("成员工具：创建 / 重名拒绝 / 改名 / 过滤 / 删除", async () => {

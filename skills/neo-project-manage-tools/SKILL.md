@@ -29,7 +29,7 @@ App id `neo-project-manage-v2`，129 个工具（tools/ 下共 141 个，其中 
 用工具的三条纪律：
 
 1. 先按上面的前缀缩小范围，再在本文件按工具名查参数，**不要靠后缀哈希猜**。
-2. 表里查不到时，看会话工具表里工具自带的中文描述（129 个工具每个都有一句）；`tool_help` 不带参数能列出全部工具名但没有描述。`tool_search` 在部分环境不可用（`search_tokenizer_unavailable`），不要把它当唯一兑底。
+2. 表里查不到时，看会话工具表里工具自带的中文描述（133 个工具每个都有一句）；`tool_help` 不带参数能列出全部工具名但没有描述。`tool_search` 在部分环境不可用（`search_tokenizer_unavailable`），不要把它当唯一兑底。
 3. `dele_` 底下 26 个工具长得一模一样，全靠参数区分：看到 `taskIds` 就是任务、`annotationId` 就是批注、`planIds` 就是方案、`customerId`+`fileId` 就是客户文件。传错字段宿主会按 schema 报「xxx 不能为空」，代价是多一轮。
 
 ## 二、写操作之前先拿 ID
@@ -38,7 +38,7 @@ ID 不能猜，按这条链路走：
 
 | 要什么 | 工具 | 必填 |
 |---|---|---|
-| 全部项目集 | `list_project_sets` | 无 |
+| 全部项目集 | `list_dict_items` | `categoryCode: "project_set"` |
 | 项目列表 | `list_projects` | 无（可按 projectSetId / keyword / status 过滤） |
 | 项目全貌 | `get_project` | `id`（`view=summary` 拿轻量视图，任务多时先用它） |
 | 任务列表 | `list_tasks` | `projectId` |
@@ -49,14 +49,20 @@ ID 不能猜，按这条链路走：
 
 `get_task`、`get_plan`、`get_requirement`、`get_verification`、`get_project` 都支持完整 ID 或唯一短前缀，**不需要**先确认所属项目。
 
-## 三、项目集
+## 三、字典（含项目集）
+
+项目集已改为字典内置分类 `project_set`（分类 id 也是 `project_set`），增删改全走字典工具（均为批量，整批事务）：
 
 | 工具 | 必填 |
 |---|---|
-| `list_project_sets` | 无 |
-| `create_project_set` | `name` |
-| `update_project_set` | `id`+`name` |
-| `delete_project_set` | `id`（集下还有项目时拒绝） |
+| `list_dict_categories` | 无 |
+| `list_dict_items` | `categoryId` 或 `categoryCode`（如 `project_set`） |
+| `create_dict_categories` | `items`（`items[].name`）|
+| `update_dict_categories` | `items`（`items[].id`）|
+| `delete_dict_categories` | `ids`（内置分类不可删；分类下有明细时拒绝） |
+| `create_dict_items` | `items`（`items[].name`、`items[].value`；categoryId 或 categoryCode）|
+| `update_dict_items` | `items`（`items[].id`；value 创建后不可改）|
+| `delete_dict_items` | `ids`（project_set 明细下有项目时拒绝） |
 
 ## 四、项目
 

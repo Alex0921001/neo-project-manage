@@ -31,7 +31,7 @@
 所有工具以 `neo-project-manage_` 为前缀，输入输出为 JSON。典型链路：
 
 ```
-1. list_project_sets / list_projects        → 找到项目 ID
+1. list_dict_items { categoryCode: "project_set" } / list_projects → 找到项目 ID
 2. get_project { id }                        → 项目详情（任务树/批注/文件/归档状态）
 3. list_tasks { projectId }                  → 任务列表
 4. summarize_project { projectId }           → 自动总结（风险/下一步）
@@ -43,7 +43,7 @@
 10. list_messages { } / get_message_config { } → 消息中心 / 提醒配置
 ```
 
-## 工具清单（tools/ 141 个，实际注册 129 个）
+## 工具清单（tools/ 145 个，实际注册 133 个）
 
 > v3.5.0 起 `tools-hidden.json` 中的 12 个工具不注册到宿主工具表与 MCP（源码保留）：`ask_project`、`generate_report`、`get_project_risks`、`get_project_summaries`、`list_project_risks`、`summarize_project`、`list_messages`、`get_message_unread_count`、`get_message_config`、`update_message_config`、`mark_message_read`、`delete_message`。下表保留源码层面的完整清单。
 
@@ -51,7 +51,8 @@
 
 | 工具 | 说明 |
 | --- | --- |
-| `create_project_set` | 创建项目集 |
+| `create_dict_categories` | 批量新增字典分类（最多 50 个，整体事务）|
+| `create_dict_items` | 批量新增字典明细（project_set 分类即项目集；name/value 同分类唯一）|
 | `create_project` | 创建项目（名称/描述/成员/时间/状态/归属）|
 | `create_task` | 创建任务（支持父任务/成员/起止日期/等级/里程碑）|
 | `create_tasks` | 批量创建任务（最多 50 个，事务包裹）|
@@ -69,7 +70,8 @@
 
 | 工具 | 说明 |
 | --- | --- |
-| `update_project_set` | 重命名项目集 |
+| `update_dict_categories` | 批量改字典分类（改名/备注，code 不可改）|
+| `update_dict_items` | 批量改字典明细（改名/备注/启停用；值创建后不可改）|
 | `update_project` | 编辑项目（名称/描述/成员/时间/状态/归档/收藏）|
 | `update_task` | 编辑任务（改名/成员/日期/等级/里程碑/标记完成）|
 | `update_tasks` | **批量更新任务**（最多 50 个，逐条独立校验，单条失败不影响其他，返回成功/失败清单）|
@@ -92,7 +94,8 @@
 
 | 工具 | 说明 |
 | --- | --- |
-| `delete_project_set` | 删除项目集（集下有项目时拒绝）|
+| `delete_dict_categories` | 批量删除字典分类（内置分类不可删、分类下有明细时拒绝）|
+| `delete_dict_items` | 批量删除字典明细（project_set 明细下有项目时拒绝）|
 | `delete_project` | 删除项目（含已完成任务时拒绝）|
 | `delete_task` / `delete_tasks` | 删除任务（父任务级联删子任务）/ 批量 |
 | `delete_annotation` / `delete_annotations` | 删除便利贴 / 批量 |
@@ -113,7 +116,8 @@
 
 | 工具 | 说明 |
 | --- | --- |
-| `list_project_sets` | 项目集列表（含项目数）|
+| `list_dict_categories` | 字典分类列表（含明细条数、内置标记）|
+| `list_dict_items` | 字典明细列表（按 categoryId / categoryCode 查，支持 keyword；categoryCode=project_set 即项目集）|
 | `list_projects` | 项目列表（keyword / projectSetId 筛选，含统计与归档标记）|
 | `get_project` | 项目详情（任务树/批注/文件/备注/归档/会话全字段）|
 | `list_tasks` | 任务列表（status/assignee/keyword/dateRange 筛选）|
@@ -287,7 +291,7 @@ list_audit_logs { "projectId": "xxx", "dateFrom": "2026-08-01", "dateTo": "2026-
 
 ## 工具暴露方式
 
-本插件对外只提供一条通道：**App 自身注册的工具**（`neo-project-manage_*`，当前 129 个），由 Hana 装载后按 `app/tools.expose-to-model` 授权暴露给模型。
+本插件对外只提供一条通道：**App 自身注册的工具**（`neo-project-manage_*`，当前 133 个），由 Hana 装载后按 `app/tools.expose-to-model` 授权暴露给模型。
 
 > v3.0.0 起已移除独立的 MCP server 通道（原 `mcp-server/index.js`）。接入统一走 App 工具，不再维护第二条同功能通道，避免同名工具重复与数据源分叉。
 

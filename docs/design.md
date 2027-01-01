@@ -107,10 +107,14 @@ SQLite（better-sqlite3，WAL 模式）存于 `ctx.dataDir/projects.sqlite`：
 
 | 工具名 | 说明 | 操作 |
 |--------|------|------|
-| `list_project_sets` | 列出所有项目集 | 读 |
-| `create_project_set` | 创建项目集 | 写 |
-| `update_project_set` | 编辑项目集 | 写 |
-| `delete_project_set` | 删除项目集（集下有空项目时报错） | 写 |
+| `list_dict_categories` | 列出字典分类 | 读 |
+| `create_dict_categories` | 批量新增字典分类 | 写 |
+| `update_dict_categories` | 批量修改字典分类 | 写 |
+| `delete_dict_categories` | 批量删除字典分类（内置分类不可删） | 写 |
+| `list_dict_items` | 列出某分类下字典明细（project_set 即项目集） | 读 |
+| `create_dict_items` | 批量新增字典明细 | 写 |
+| `update_dict_items` | 批量修改字典明细（值不可改） | 写 |
+| `delete_dict_items` | 批量删除字典明细（被引用时拒绝） | 写 |
 | `list_projects` | 列出项目（可按项目集筛选） | 读 |
 | `get_project` | 获取项目详情（含任务、文件） | 读 |
 | `create_project` | 创建项目 | 写 |

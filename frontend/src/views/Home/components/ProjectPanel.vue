@@ -20,10 +20,6 @@
           @change="onSetFilterChange"
         >
           <el-option v-for="s in sets" :key="s.id" :label="s.name" :value="s.id" />
-          <!-- 固定底部栏：不随选项区滚动 -->
-          <template #footer>
-            <button class="pm-set-mgr" @click.stop="setMgrShow = true">管理项目集</button>
-          </template>
         </el-select>
         <div class="header-search">
           <svg class="search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
@@ -116,9 +112,6 @@
       @update:show="statusCfgShow = $event"
       @change="onStatusConfigChange"
     />
-
-    <!-- 自原顶部横条迁入的三个弹窗 -->
-    <ProjectSetManagerPanel v-model="setMgrShow" :sets="sets" @changed="$emit('changed')" @confirm-ask="$emit('confirm-ask', $event)" />
   </div>
 </template>
 
@@ -133,7 +126,6 @@ import ProjectCard from "./ProjectCard.vue";
 import ProjectFormModal from "./ProjectFormModal.vue";
 import ArchivedProjectsModal from "./ArchivedProjectsModal.vue";
 import StatusGroupConfigModal from "./StatusGroupConfigModal.vue";
-import ProjectSetManagerPanel from "./ProjectSetManagerPanel.vue";
 import { getUnreadCount } from "../../../api/modules/message.js";
 
 const props = defineProps({
@@ -310,9 +302,6 @@ watch(
   () => props.selectedSetId,
   (v) => { filSetId.value = v || null; }
 );
-
-// ===== 管理项目集弹窗（入口在下拉面板底部固定栏） =====
-const setMgrShow = ref(false);
 
 // ===== Project Form =====
 const form = reactive({ show: false, id: "", data: null, mode: "create" });

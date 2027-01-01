@@ -22,7 +22,7 @@ const today = new Date().toISOString().slice(0, 10);
 const week = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
 const CAP = "E:/honako/work/5-code/hana-plugins/neo-project-manage/docs/capabilities.md";
 
-await step("sets.createProjectSet", () => { setId = data.createProjectSet({ name: "干跑集" }).id; });
+await step("sets.createDictItem", () => { setId = data.createDictItem({ categoryId: "project_set", name: "干跑集", value: "dry-run-set" }).id; });
 await step("projects.createProject", () => { pid = data.createProject({ name: "干跑项目", description: "x", projectSetId: setId }).id; });
 await step("projects.listProjects", () => data.listProjects());
 await step("projects.getProject", () => data.getProject(pid));

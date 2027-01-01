@@ -186,7 +186,7 @@ try {
     custList = await fetchJson(`${API}/customers`);
     custId = custList?.data?.[0]?.id;
   }
-  const setR = await fetchJson(`${API}/project-sets`, "POST", { name: "冒烟集" });
+  const setR = await fetchJson(`${API}/dicts/items`, "POST", { categoryId: "project_set", name: "冒烟集", value: "smoke-set" });
   const setId = setR?.data?.id;
   const pA = await fetchJson(`${API}/projects`, "POST", { name: "冒烟项目甲", description: "<p>描述甲</p>", planStart: "2026-01-01", planEnd: "2026-03-01", status: "进行中", projectSetId: setId });
   const pB = await fetchJson(`${API}/projects`, "POST", { name: "冒烟项目乙", description: "", planStart: "2026-02-01", planEnd: "2026-04-01", status: "待开始" });

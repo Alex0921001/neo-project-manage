@@ -34,22 +34,49 @@ function expectThrow(fn, pattern) {
   });
 }
 
-// ===== 1. 项目集 =====
-test("项目集：创建 / 重名拒绝 / 超长拒绝 / 更新 / 删除", () => {
-  const set = data.createProjectSet({ name: "测试集" });
+// ===== 1. 字典（含内置「项目集」分类） =====
+test("字典：分类/明细 CRUD、唯一性、值不可改、引用保护", () => {
+  const cats = data.listDictCategories();
+  const ps = cats.find((c) => c.code === "project_set");
+  assert.ok(ps && ps.builtin, "应内置项目集分类");
+  assert.throws(() => data.deleteDictCategory(ps.id), /内置/, "内置分类不可删");
+
+  // 项目集明细（= 原项目集）
+  const set = data.createDictItem({ categoryId: ps.id, name: "测试集", value: "test-set" });
   assert.ok(set.id, "应返回 id");
   assert.equal(set.name, "测试集");
+  assert.equal(set.value, "test-set");
+  // 同分类内 name / value 唯一
+  expectThrow(() => data.createDictItem({ categoryId: ps.id, name: "测试集", value: "other-value" }), /已存在/);
+  expectThrow(() => data.createDictItem({ categoryId: ps.id, name: "另名字", value: "test-set" }), /已存在/);
+  expectThrow(() => data.createDictItem({ categoryId: ps.id, name: "超长项目集名称超过二十个字符测试需要再长一些", value: "v-long" }), /20/);
+  expectThrow(() => data.createDictItem({ categoryId: ps.id, name: "  ", value: "v-empty" }), /不能为空/);
+  expectThrow(() => data.createDictItem({ categoryId: ps.id, name: "无值", value: "" }), /不能为空/);
 
-  expectThrow(() => data.createProjectSet({ name: "测试集" }), /已存在/);
-  expectThrow(() => data.createProjectSet({ name: "超长项目集名称超十个字符" }), /10/);
-  expectThrow(() => data.createProjectSet({ name: "  " }), /不能为空/);
-
-  const updated = data.updateProjectSet(set.id, { name: "改名集" });
+  // 值不可改，名称可改
+  expectThrow(() => data.updateDictItem(set.id, { value: "changed" }), /不可修改/);
+  const updated = data.updateDictItem(set.id, { name: "改名集", remark: "备注", enabled: false });
   assert.equal(updated.name, "改名集");
+  assert.equal(updated.enabled, false);
 
-  // 集下有项目时不能删
+  // 项目集读取接口从字典读（含停用项）
+  const sets = data.listProjectSets();
+  assert.ok(sets.some((s) => s.id === set.id && s.name === "改名集"));
+
+  // 自定义分类：增 / 重名拒 / 改名 / 删
+  const cat = data.createDictCategory({ name: "优先级" });
+  assert.ok(cat.id && cat.code.startsWith("dict_"));
+  expectThrow(() => data.createDictCategory({ name: "优先级" }), /已存在/);
+  const cat2 = data.updateDictCategory(cat.id, { name: "优先级2" });
+  assert.equal(cat2.name, "优先级2");
+  const sub = data.createDictItem({ categoryId: cat.id, name: "高", value: "high" });
+  expectThrow(() => data.deleteDictCategory(cat.id), /还有 1 条明细/);
+  data.deleteDictItem(sub.id);
+  data.deleteDictCategory(cat.id);
+
+  // 集下有项目时明细不能删
   data.createProject({ name: "集内项目", projectSetId: set.id });
-  expectThrow(() => data.deleteProjectSet(set.id), /还有项目/);
+  expectThrow(() => data.deleteDictItem(set.id), /还有 1 个项目/);
 });
 
 // ===== 2. 项目 =====
@@ -633,9 +660,9 @@ test("审计：写操作产生记录 / old-new 正确 / 读不产生 / 项目隔
   assert.ok(data.listAuditLogs(pid, { keyword: "审计任务改" }).total >= 1, "keyword 应命中任务名");
   assert.ok(data.listAuditLogs(pid, { keyword: "审计批注A" }).total >= 1, "keyword 应命中 old_value");
 
-  // —— 全局操作（成员/项目集）不污染任何项目 ——
+  // —— 全局操作（成员/字典）不污染任何项目 ——
   data.createMember("审计全局成员");
-  data.createProjectSet({ name: "审计全局集" });
+  data.createDictCategory({ name: "审计全局字典" });
   assert.equal(data.listAuditLogs(pid).total, all.total, "全局操作不应出现在项目审计中");
 
   // —— 删除项目：审计级联删除（直查表验证无孤儿）——

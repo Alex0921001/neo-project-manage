@@ -121,17 +121,17 @@ test("scanMessages 读配置：开关关闭不生成（历史消息保留）", (
   }
 });
 
-test("v12 迁移：settings 表存在 + 版本号 12 + 二次打开幂等", () => {
+test("v12/v13 迁移：settings 表存在 + 版本号 13 + 二次打开幂等", () => {
   const { data, close } = newData();
   try {
     const version = data._db.prepare("SELECT value FROM schema_meta WHERE key = 'version'").get().value;
-    assert.equal(Number(version), 12, "SCHEMA_VERSION=12");
+    assert.equal(Number(version), 13, "SCHEMA_VERSION=13");
     const t = data._db.prepare("SELECT name FROM sqlite_master WHERE name = 'settings'").get();
     assert.ok(t, "settings 表存在");
     // 二次打开幂等
     const dir = path.dirname(data._db.name);
     const data2 = createDataAccess(dir);
-    assert.equal(Number(data2._db.prepare("SELECT value FROM schema_meta WHERE key = 'version'").get().value), 12);
+    assert.equal(Number(data2._db.prepare("SELECT value FROM schema_meta WHERE key = 'version'").get().value), 13);
     data2._db.close();
   } finally {
     close();

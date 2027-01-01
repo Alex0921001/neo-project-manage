@@ -42,7 +42,7 @@
       <el-form-item label="项目集">
         <el-select v-model="form.projectSetId" placeholder="请选择项目集（可不选）" clearable style="width: 100%">
           <el-option label="未归类" value="" />
-          <el-option v-for="s in sets" :key="s.id" :label="s.name" :value="s.id" />
+          <el-option v-for="s in selectableSets" :key="s.id" :label="s.name" :value="s.id" />
         </el-select>
       </el-form-item>
       <el-form-item label="状态">
@@ -117,6 +117,10 @@ const emit = defineEmits(["close", "save"]);
 
 const isEdit = computed(() => props.mode === "edit");
 const isCopy = computed(() => props.mode === "copy");
+// 停用的项目集不出现在下拉中；当前项目已选中的那条保留，避免编辑时显示成 id
+const selectableSets = computed(() =>
+  (props.sets || []).filter((s) => s.enabled !== false || s.id === form.projectSetId)
+);
 
 /** 复制模式下的内容勾选（默认全选） */
 const copyOptions = reactive({

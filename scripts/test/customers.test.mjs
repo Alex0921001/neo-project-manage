@@ -178,7 +178,7 @@ test("客户项目列表：按开始时间倒序，无开始时间排最后", ()
 test("客户项目列表：带项目集名称，未归类为 null", () => {
   const { data } = freshData();
   const c = data.createCustomer({ name: "客户E" });
-  const set = data.createProjectSet({ name: "PM" });
+  const set = data.createDictItem({ categoryId: "project_set", name: "PM", value: "PM" });
   const p1 = data.createProject({ name: "有集项目", projectSetId: set.id });
   const p2 = data.createProject({ name: "无集项目" });
   data.setProjectCustomers(p1.id, [c.id]);
