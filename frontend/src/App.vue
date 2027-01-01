@@ -29,25 +29,12 @@
 
     <!-- 全局搜索（Home 放大镜 / Ctrl+F 触发） -->
     <SearchPanel v-model="globalSearchShow" />
-
-    <div
-      v-if="versionInfo"
-      class="version-badge"
-      :title="`FE built: ${versionInfo.frontendBuiltAt}\nBE loaded: ${versionInfo.loadedAt || 'unknown (BE not reloaded yet)'}`"
-    >
-      <span class="ver">v{{ versionInfo.version }}</span>
-      <span class="src">({{ versionInfo.source }}{{ versionInfo.fallback ? '·fb' : '' }})</span>
-      <span class="sep">·</span>
-      <span class="t">FE {{ formatTime(versionInfo.frontendBuiltAt) }}</span>
-      <span class="sep">·</span>
-      <span class="t">BE {{ versionInfo.loadedAt ? formatTime(versionInfo.loadedAt) : '—' }}</span>
-    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, watch, onMounted, onUnmounted, nextTick } from "vue";
-import { reportHeight, getVersion } from "./api.js";
+import { reportHeight } from "./api.js";
 import { listProjects, getProject } from "./api/modules/project.js";
 import { listProjectSets } from "./api/modules/projectSet.js";
 import HomeView from "./views/Home/index.vue";
@@ -61,20 +48,9 @@ const homeRef = ref(null);
 const allProjects = ref([]);
 const allSets = ref([]);
 const historyStack = ref([]); // [{ view, projectId }]
-const versionInfo = ref(null);
 const calendarShow = ref(false); // 全项目日历弹窗
 const calendarSetId = ref(null); // 打开日历时携带的当前项目集 id（null=全部项目集）
 const globalSearchShow = ref(false); // V2.3 R2：全局搜索弹窗（Home 放大镜 / Ctrl+F）
-
-function formatTime(iso) {
-  if (!iso) return "-";
-  // 渲染为本地时区的 HH:MM
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return iso;
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  return `${hh}:${mm}`;
-}
 
 async function loadAllProjects() {
   const [pr, sr] = await Promise.all([
@@ -189,8 +165,6 @@ onMounted(async () => {
   reportHeight();
   const ro = new ResizeObserver(() => reportHeight());
   ro.observe(document.body);
-  // 异步拉版本号，不阻塞主流程；失败时静态注入值兜底
-  getVersion().then((v) => { if (v) versionInfo.value = v; }).catch(() => {});
 
   // Ctrl+F 全局搜索（插件 iframe 内，若宿主拦截该快捷键则事件不达，自然降级为不拦截）
   window.addEventListener("keydown", onGlobalKeydown);
@@ -393,28 +367,6 @@ input, textarea, select { font-family: inherit; }
 
 /* === Selection === */
 ::selection { background: oklch(0.88 0 0 / 0.35); }
-
-/* === Version Badge === */
-.version-badge {
-  position: fixed;
-  bottom: 6px;
-  right: 8px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 1.4;
-  color: var(--text-tertiary);
-  background: oklch(0.99 0.003 270 / 0.7);
-  padding: 2px 6px;
-  border-radius: 4px;
-  pointer-events: auto;
-  z-index: 999;
-  letter-spacing: 0.02em;
-  user-select: text;
-}
-.version-badge .ver { color: var(--accent); font-weight: 600; }
-.version-badge .src { color: var(--text-secondary); }
-.version-badge .sep { color: var(--border); margin: 0 4px; }
-.version-badge .t { color: var(--text-tertiary); }
 
 /* === Calendar Page（已改弹窗，样式保留无引用可删） === */
 .calendar-page {

@@ -43,8 +43,8 @@
     <!-- 知识库页 -->
     <KnowledgePage v-else-if="tab === 'kb'" />
 
-    <!-- 右下角功能速查入口 -->
-    <CapabilityCheatSheet />
+    <!-- 设置页（数据目录 + 版本信息） -->
+    <SettingsPage v-else-if="tab === 'settings'" />
   </div>
 </template>
 
@@ -61,12 +61,12 @@ import QuickTaskPage from "./QuickTaskPage.vue";
 import AllProjectsPage from "./AllProjectsPage.vue";
 import CustomerPage from "./CustomerPage.vue";
 import KnowledgePage from "./KnowledgePage.vue";
-import CapabilityCheatSheet from "../../components/CapabilityCheatSheet.vue";
+import SettingsPage from "./SettingsPage.vue";
 
 const emit = defineEmits(["open-project", "go-calendar"]);
 
 // ===== 页签（四页各自独立，切换时整块挂载） =====
-const TABS = ["inbox", "all", "customer", "kb"];
+const TABS = ["inbox", "all", "customer", "kb", "settings"];
 const tab = ref("all");
 const STATE_KEY = "neo-pm-home";
 function saveState(k, v) {
