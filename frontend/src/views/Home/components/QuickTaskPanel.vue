@@ -54,21 +54,21 @@
           @open-project="goProject(t)"
           @autofocus-done="clearAutofocus(t)"
         />
-        <!-- 空态占位便签：没有任何数据时唯一的新增入口，输入失焦即落库转正 -->
-        <QuickStickyNote
-          v-if="showDraft && draft"
-          :key="DRAFT_ID"
-          draft
-          :task="draft"
-          @save-content="onDraftSave"
-          @update-layout="onDraftLayout"
-          @update-color="onDraftColor"
-          @add="onDraftAdd"
-          @preview-image="previewSrc = $event"
-        />
       </div>
-      <div v-if="!visibleTasks.length && !showDraft" class="qtp-canvas-empty">
-        {{ tasks.length ? "当前筛选下暂无便签" : "暂无临时任务" }}
+      <!-- 空态：没有数据时按项目管理页面的缺省状态给出新建入口 -->
+      <div v-if="showEmpty" class="qtp-empty">
+        <div class="qtp-empty-icon">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+        </div>
+        <div class="qtp-empty-title">还没有临时任务</div>
+        <div class="qtp-empty-desc">点击下方按钮开始</div>
+        <button class="qtp-empty-btn" :disabled="creating" @mousedown.stop @click.stop="createFirstNote">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          {{ creating ? "新建中…" : "新建第一个便签" }}
+        </button>
+      </div>
+      <div v-else-if="loaded && !visibleTasks.length" class="qtp-canvas-empty">
+        当前筛选下暂无便签
       </div>
     </div>
 
@@ -433,106 +433,38 @@ async function onAddAdjacent(task) {
   emit("changed");
 }
 
-// ===== 空态占位便签：没有任何数据时唯一的新增入口 =====
-const DRAFT_ID = "__draft__";
-const draft = ref(null);
-const showDraft = computed(() => loaded.value && tasks.value.length === 0);
+// ===== 空态：没有数据时的新建入口（按钮样式对齐项目管理页面缺省状态） =====
+const showEmpty = computed(() => loaded.value && tasks.value.length === 0);
+const creating = ref(false);
 
-/** 占位便签初始位置：画布可视区左上角（世界坐标 = 视口左上 + 边距 - 平移偏移） */
-function draftSeed() {
-  const w = 340;
-  const h = 260;
-  const margin = 40;
-  return {
-    id: DRAFT_ID,
-    status: "active",
-    content: "",
-    contentHtml: "",
-    color: "",
-    x: Math.round(margin - pan.x),
-    y: Math.round(margin - pan.y),
-    width: w,
-    height: h,
-    zIndex: 1,
-  };
-}
-watch(showDraft, (v) => {
-  draft.value = v ? draftSeed() : null;
-});
-
-function draftHasContent(d) {
-  return !!(String(d?.content || "").trim() || /<img\b/i.test(String(d?.contentHtml || "")));
-}
-
-let draftCommitPromise = null;
-
-/**
- * 草稿内容落库；空内容不落库，返回新建的真实便签（失败返回 null）。
- * 并发调用共享同一个请求：失焦保存和点「+」会接连触发，不能建出两条。
- */
-function commitDraft() {
-  const d = draft.value;
-  if (!d || !draftHasContent(d)) return Promise.resolve(null);
-  if (draftCommitPromise) return draftCommitPromise;
-  const snapshot = {
-    content: d.content,
-    contentHtml: d.contentHtml,
-    color: d.color || "",
-    x: d.x,
-    y: d.y,
-    width: d.width,
-    height: d.height,
-    zIndex: d.zIndex,
-  };
-  draftCommitPromise = createQuickTask(snapshot, { silent: true })
-    .then((res) => {
-      if (!res?.ok) {
-        toast(res?.error || "新建便签失败", "error");
-        return null;
-      }
-      const note = normalizeTask(res.data);
-      tasks.value.push(note);
-      emit("changed");
-      // 等待期间草稿又被改写（慢响应下的连续编辑）：补一次保存，避免丢字
-      if (draft.value && (draft.value.content !== snapshot.content || draft.value.contentHtml !== snapshot.contentHtml)) {
-        updateQuickTask(note.id, { content: draft.value.content, contentHtml: draft.value.contentHtml }, { silent: true });
-      }
-      return note;
-    })
-    .finally(() => {
-      draftCommitPromise = null;
-    });
-  return draftCommitPromise;
-}
-
-function onDraftSave(payload) {
-  const d = draft.value;
-  if (!d) return;
-  d.content = payload.content;
-  d.contentHtml = payload.contentHtml;
-  return commitDraft();
-}
-
-// 拖拽/缩放/换色只改草稿对象，首次落库时一起写入
-function onDraftLayout(patch) {
-  if (!draft.value) return;
-  Object.assign(draft.value, patch);
-}
-function onDraftColor(color) {
-  if (!draft.value) return;
-  draft.value.color = color;
-}
-
-async function onDraftAdd() {
-  const d = draft.value;
-  if (!d) return;
-  // 草稿有内容先落库，落库失败就中止，避免内容丢失
-  if (draftHasContent(d)) {
-    const note = await commitDraft();
-    if (!note) return;
+/** 新建第一张便签：落在画布可视区左上角（世界坐标 = 视口坐标 - 平移偏移） */
+async function createFirstNote() {
+  if (creating.value) return;
+  creating.value = true;
+  try {
+    const res = await createQuickTask(
+      {
+        content: "",
+        contentHtml: "",
+        x: Math.round(40 - pan.x),
+        y: Math.round(40 - pan.y),
+        width: 340,
+        height: 260,
+        zIndex: maxZ() + 1,
+      },
+      { silent: true }
+    );
+    if (!res?.ok) {
+      toast(res?.error || "新建便签失败", "error");
+      return;
+    }
+    const note = normalizeTask(res.data);
+    tasks.value.push(note);
+    autofocusId.value = note.id;
+    emit("changed");
+  } finally {
+    creating.value = false;
   }
-  // 按草稿位置在旁边新建第二张（草稿落库后 showDraft 变 false，d 引用仍有效）
-  await onAddAdjacent(d);
 }
 
 const undoMsg = ref(null);
@@ -891,6 +823,64 @@ defineExpose({ load, refresh });
   font-size: 13px;
   pointer-events: none;
 }
+/* 空态缺省：与项目管理页面一致（圆形图标 + 标题 + 描述 + 主按钮） */
+.qtp-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 80px 20px;
+  color: #6b7280;
+  pointer-events: none;
+}
+.qtp-empty-icon {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: #f3f4f6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #9ca3af;
+  margin-bottom: 16px;
+}
+.qtp-empty-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f2937;
+  margin-bottom: 4px;
+}
+.qtp-empty-desc {
+  font-size: 13px;
+  color: #9ca3af;
+  margin-bottom: 16px;
+}
+.qtp-empty-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 14px;
+  background: var(--text);
+  color: #fff;
+  border: 1px solid var(--text);
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-out);
+  box-shadow: var(--shadow-sm);
+  pointer-events: auto;
+}
+.qtp-empty-btn:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  box-shadow: var(--shadow-md);
+}
+.qtp-empty-btn:disabled { opacity: 0.6; cursor: default; }
 
 /* 转正式任务弹窗沿用原样式 */
 /* 已归档弹窗 */
