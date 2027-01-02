@@ -44,6 +44,10 @@ test("导入导出：全量导出→新库导入（按名称去重）→知识�
     fs.writeFileSync(path.join(kbDir, "a.md"), "# hello");
     fs.mkdirSync(path.join(kbDir, "sub"));
     fs.writeFileSync(path.join(kbDir, "sub", "b.txt"), "bbb");
+    // 隐藏项不参与导出（.git 等点开头目录 / 文件）
+    fs.mkdirSync(path.join(kbDir, ".git"));
+    fs.writeFileSync(path.join(kbDir, ".git", "config"), "git");
+    fs.writeFileSync(path.join(kbDir, ".hidden.md"), "x");
     fs.writeFileSync(path.join(tmpA, "kb-config.json"), JSON.stringify({ rootDir: kbDir }));
 
     // 导出

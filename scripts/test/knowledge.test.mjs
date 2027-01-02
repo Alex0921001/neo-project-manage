@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { registerKnowledgeRoutes } from "../../routes/modules/knowledge.js";
 import {
   resolveInside,
@@ -97,6 +98,27 @@ test("知识库列目录：文件夹居上、只展示支持类型、文件夹�
   assert.equal(sub.dir, "子目录");
   assert.equal(sub.parent, "");
   assert.deepEqual(sub.entries, []);
+});
+
+test("知识库列目录：过滤隐藏目录与隐藏文件（点开头 / Windows 隐藏属性）", async () => {
+  const root = tmp("neo-pm-kbhidden-");
+  fs.mkdirSync(path.join(root, ".git"));
+  fs.writeFileSync(path.join(root, ".git", "config"), "x");
+  fs.writeFileSync(path.join(root, ".env.md"), "# hidden file");
+  fs.mkdirSync(path.join(root, "正常目录"));
+  fs.writeFileSync(path.join(root, "正常.md"), "# ok");
+  // Windows：带隐藏属性的目录 / 文件（名称不以点开头）
+  const hiddenDir = path.join(root, "隐藏目录");
+  const hiddenFile = path.join(root, "隐藏.md");
+  fs.mkdirSync(hiddenDir);
+  fs.writeFileSync(hiddenFile, "# hidden attr");
+  if (process.platform === "win32") {
+    execFileSync("attrib", ["+h", hiddenDir]);
+    execFileSync("attrib", ["+h", hiddenFile]);
+  }
+
+  const r = await listKbDir(root, "");
+  assert.deepEqual(r.entries.map((e) => e.name), ["正常目录", "正常.md"]);
 });
 
 test("知识库列目录：目录不存在报错", async () => {
