@@ -19,10 +19,7 @@
             <div class="rc-group">{{ group.label }}</div>
             <div v-for="item in group.items" :key="item.key" class="rc-row">
           <div class="rc-row-main">
-            <label class="rc-switch">
-              <input type="checkbox" v-model="item.rule.enabled" />
-              <span class="rc-switch-track"></span>
-            </label>
+            <AppSwitch v-model="item.rule.enabled" />
             <div class="rc-row-info">
               <div class="rc-row-name">{{ item.name }}</div>
               <div class="rc-row-desc">{{ item.desc }}</div>
@@ -77,6 +74,7 @@
 <script setup>
 import { ref, watch, computed } from "vue";
 import FloatPanel from "../../../components/FloatPanel.vue";
+import AppSwitch from "../../../components/AppSwitch.vue";
 import { getRiskConfig, updateRiskConfig } from "../../../api/modules/system.js";
 import { toast } from "../../../toast.js";
 
@@ -402,44 +400,5 @@ watch(
 .rc-btn-primary:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-/* 开关 */
-.rc-switch {
-  position: relative;
-  flex-shrink: 0;
-  width: 34px;
-  height: 18px;
-  cursor: pointer;
-}
-.rc-switch input {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-.rc-switch-track {
-  position: absolute;
-  inset: 0;
-  border-radius: 999px;
-  background: var(--border);
-  transition: background var(--duration-fast) var(--ease-out);
-}
-.rc-switch-track::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--bg-card);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: transform var(--duration-fast) var(--ease-out);
-}
-.rc-switch input:checked + .rc-switch-track {
-  background: var(--accent);
-}
-.rc-switch input:checked + .rc-switch-track::after {
-  transform: translateX(16px);
 }
 </style>

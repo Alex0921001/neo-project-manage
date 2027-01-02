@@ -134,12 +134,12 @@
         </div>
         <div class="msg-config-row">
           <span class="msg-config-label">到期提醒</span>
-          <el-switch v-model="cfgForm.deadlineEnabled" />
+          <AppSwitch v-model="cfgForm.deadlineEnabled" />
           <span class="msg-config-hint">关闭后不再生成新的到期提醒消息（历史消息保留）</span>
         </div>
         <div class="msg-config-row">
           <span class="msg-config-label">风险提醒</span>
-          <el-switch v-model="cfgForm.riskEnabled" />
+          <AppSwitch v-model="cfgForm.riskEnabled" />
           <span class="msg-config-hint">关闭后不再生成新的风险提醒消息（历史消息保留）</span>
         </div>
       </div>
@@ -154,6 +154,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import FloatPanel from "../../components/FloatPanel.vue";
+import AppSwitch from "../../components/AppSwitch.vue";
 import { listMessages, deleteMessage, markMessagesRead, getMessageConfig, updateMessageConfig } from "../../api/modules/message.js";
 import { toast } from "../../toast.js";
 import { jumpToResult, highlightKeyword } from "../../utils/jump.js";

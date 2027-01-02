@@ -61,7 +61,7 @@
                   <td class="dict-c-val"><span class="dict-val" :title="it.value">{{ it.value }}</span></td>
                   <td class="dict-c-remark" :title="it.remark">{{ it.remark || "—" }}</td>
                   <td class="col-switch">
-                    <el-switch :model-value="it.enabled" size="small" @change="(v) => toggleEnabled(it, v)" />
+                    <AppSwitch :model-value="it.enabled" @update:model-value="(v) => toggleEnabled(it, v)" />
                   </td>
                   <td class="col-ref">{{ it.refCount || "—" }}</td>
                   <td class="col-ops">
@@ -127,7 +127,7 @@
         <el-input v-model="itemForm.remark" maxlength="200" placeholder="可选" />
       </el-form-item>
       <el-form-item label="启用">
-        <el-switch v-model="itemForm.enabled" />
+        <AppSwitch v-model="itemForm.enabled" />
       </el-form-item>
     </FormDialog>
   </div>
@@ -138,6 +138,7 @@ import { ref, reactive, computed, onMounted } from "vue";
 import { toast } from "../../toast.js";
 import { confirmDialog } from "../../utils/confirm.js";
 import FormDialog from "../../components/FormDialog.vue";
+import AppSwitch from "../../components/AppSwitch.vue";
 import {
   listDictCategories,
   createDictCategory,
