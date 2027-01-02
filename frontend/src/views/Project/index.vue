@@ -24,7 +24,7 @@
 
     <!-- Tab 区 -->
     <section class="tab-section">
-      <div ref="tabBarRef" class="tab-bar" :class="{ compact: barCompact, mini: barMini }" @click="closeTabMenu">
+      <div ref="tabBarRef" class="tab-bar" :class="{ compact: barCompact, mini: barMini }">
         <!-- tab 溢出用左右箭头平移（窄容器下不静默裁切） -->
         <button v-if="tabCanScrollLeft" class="tab-arrow" title="向左滚动" @click.stop="scrollTabBar(-1)">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
@@ -47,7 +47,6 @@
               class="tab-btn"
               :class="{ active: tab === key }"
               @click="onTabClick(key)"
-              @contextmenu.prevent="onTabContextMenu($event)"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="defSvg(key)"></svg>
               <span class="tab-label">{{ defLabel(key) }}</span>
@@ -166,21 +165,6 @@
             前往日历 >
           </button>
         </div>
-        <!-- 右键菜单（teleport 到 body，点击空白关闭） -->
-        <teleport to="body">
-          <div v-if="tabMenuShow" class="tab-cxt-menu" :style="{ left: tabMenuPos.x + 'px', top: tabMenuPos.y + 'px' }" @click.stop>
-            <div class="tab-cxt-item" @click="tabMenuAction('settings')">Tab 设置…</div>
-            <div class="tab-cxt-item" @click="tabMenuAction('reset')">重置默认顺序</div>
-          </div>
-        </teleport>
-        <!-- Tab 设置弹窗 -->
-        <TabConfigModal
-          v-if="tabConfigShow"
-          :defs="TAB_DEFS"
-          :draft="tabCfgDraft"
-          @cancel="tabConfigShow = false"
-          @apply="tabCfgApply"
-        />
       </div>
       <div class="tab-content">
         <TaskTab
@@ -333,7 +317,7 @@ import CustomerDetailModal from "../Home/components/CustomerDetailModal.vue";
 import AnnotationManagerModal from "./components/AnnotationManagerModal.vue";
 import CalendarModal from "../../components/CalendarModal.vue";
 import draggable from "vuedraggable";
-import TabConfigModal from "./components/TabConfigModal.vue";
+import { readTabConfig, saveTabConfig, getVisibleTabs, tabLabel, tabSvg, TAB_CONFIG_EVENT } from "../../utils/tabConfig.js";
 // 导图预览：@vue-flow/core 体积较大，异步组件拆独立 chunk（只在打开时加载）
 const ProjectGraphPreview = defineAsyncComponent(() => import("./components/ProjectGraphPreview.vue"));
 
@@ -418,64 +402,12 @@ watch(tab, (v) => {
   tabReady.verification = false;
 });
 
-// tab 定义：默认顺序即用户指定顺序 任务》需求》方案》验证》备注》文件》审计
-const TAB_DEFS = [
-  {
-    key: "tasks", label: "任务", svg: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 12l2 2 4-4"/>',
-  },
-  {
-    key: "requirements", label: "需求", svg: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
-  },
-  {
-    key: "plans", label: "方案", svg: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/>',
-  },
-  {
-    key: "verification", label: "验证", svg: '<path d="M9 11l3 3 8-8"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
-  },
-  {
-    key: "notes", label: "备注", svg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
-  },
-  {
-    key: "files", label: "文件", svg: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
-  },
-  {
-    key: "audit", label: "审计", svg: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
-  },
-];
-const DEFAULT_TAB_ORDER = TAB_DEFS.map((t) => t.key);
-function defLabel(key) {
-  return TAB_DEFS.find((d) => d.key === key)?.label || key;
-}
-function defSvg(key) {
-  return TAB_DEFS.find((d) => d.key === key)?.svg || "";
-}
-const GLOBAL_TAB_KEY = "neo-pm-tab-config";
-const PROJECT_TAB_KEY = `neo-pm-tab-config-${props.projectId}`;
-
-// 读取配置：项目级 > 全局 > 默认
-function readTabConfig() {
-  for (const key of [PROJECT_TAB_KEY, GLOBAL_TAB_KEY]) {
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw) {
-        const cfg = JSON.parse(raw);
-        if (Array.isArray(cfg.order)) return { ...cfg, scope: key === PROJECT_TAB_KEY ? "project" : "global" };
-      }
-    } catch { /* ignore */ }
-  }
-  return { order: [...DEFAULT_TAB_ORDER], hidden: [], scope: "default" };
-}
+// tab 定义/配置读取统一走 utils/tabConfig.js（全局一份，在设置页「界面」维护，项目页只读）
+const defLabel = tabLabel;
+const defSvg = tabSvg;
 const tabConfig = ref(readTabConfig());
-// 可见 tab（按配置顺序渲染）
-// 配置 order 未包含的新增 tab（如「验证」）追加到末尾，避免老配置吞掉新 tab
-const tabList = computed(() => {
-  const configured = tabConfig.value.order
-    // 过滤已删除/无效 tab（如历史配置里残留的 knowledge）
-    .filter((k) => TAB_DEFS.some((d) => d.key === k));
-  const missing = TAB_DEFS.filter((d) => !configured.includes(d.key)).map((d) => d.key);
-  return [...configured, ...missing]
-    .filter((k) => !(tabConfig.value.hidden || []).includes(k));
-});
+// 可见 tab（按全局配置顺序；全部被隐藏时回落为全部可见）
+const tabList = computed(() => getVisibleTabs(tabConfig.value));
 // 拖拽用可变数组（v-model 绑定），配置变化时同步
 const tabDragList = ref([]);
 watch(tabConfig, () => { tabDragList.value = tabList.value; }, { immediate: true });
@@ -483,58 +415,18 @@ watch(tabConfig, () => { tabDragList.value = tabList.value; }, { immediate: true
 watch(tabList, (list) => {
   if (!list.includes(tab.value) && list.length) tab.value = list[0];
 }, { immediate: true });
-function persistTabConfig(order, hidden, scope) {
-  const cfg = { order: [...order], hidden: [...(hidden || [])] };
-  try { localStorage.setItem(scope === "project" ? PROJECT_TAB_KEY : GLOBAL_TAB_KEY, JSON.stringify(cfg)); } catch {}
-  tabConfig.value = { ...cfg, scope };
-  // 当前激活 tab 被隐藏时自动切到第一个可见
-  if (!tabList.value.includes(tab.value) && tabList.value.length) tab.value = tabList.value[0];
+// 项目详情在 v-show 下常驻不重新挂载：设置页保存后通过自定义事件即时同步
+function onTabConfigChanged() {
+  tabConfig.value = readTabConfig();
 }
+onMounted(() => window.addEventListener(TAB_CONFIG_EVENT, onTabConfigChanged));
+onUnmounted(() => window.removeEventListener(TAB_CONFIG_EVENT, onTabConfigChanged));
 
-// ===== Tab 设置弹窗 =====
-const tabConfigShow = ref(false);
-const tabCfgDraft = ref(null); // { order, hidden }
-function openTabConfig() {
-  const cur = readTabConfig();
-  tabCfgDraft.value = { order: [...cur.order], hidden: [...(cur.hidden || [])] };
-  tabConfigShow.value = true;
-}
-function tabCfgApply(scope, draft) {
-  if (!draft) return;
-  // 至少保留 1 个可见
-  const visible = draft.order.filter((k) => !draft.hidden.includes(k));
-  if (!visible.length) return toast("至少保留 1 个可见 tab", "error");
-  persistTabConfig(draft.order, draft.hidden, scope);
-  // 全局应用语义：所有项目统一使用全局配置，清除项目级覆盖（否则重开弹窗仍读项目级旧配置）
-  if (scope === "global") {
-    try { localStorage.removeItem(PROJECT_TAB_KEY); } catch {}
-  }
-  tabConfigShow.value = false;
-  toast(scope === "project" ? "已应用到本项目" : "已应用到全部项目");
-}
-
-// ===== Tab 右键菜单 =====
-const tabMenuShow = ref(false);
-const tabMenuPos = ref({ x: 0, y: 0 });
-function onTabContextMenu(e) {
-  e.preventDefault();
-  tabMenuPos.value = { x: e.clientX, y: e.clientY };
-  tabMenuShow.value = true;
-}
-// 右键菜单项
-function tabMenuAction(action) {
-  tabMenuShow.value = false;
-  if (action === "settings") openTabConfig();
-  else if (action === "reset") persistTabConfig([...DEFAULT_TAB_ORDER], [], readTabConfig().scope === "project" ? "project" : "global");
-}
-// 点击空白处关闭菜单
-function closeTabMenu() { tabMenuShow.value = false; }
-
-// tab 条拖拽调序：直接应用并保存到全局配置（拖拽是快捷调序，弹窗负责显隐/精细调整）
+// tab 条拖拽调序：直接写入全局配置（显隐/精细调整在设置页「界面」）
 function onTabDragEnd() {
   const order = [...tabDragList.value]; // tabDragList 已被 draggable 重排（v-model）
   const cur = readTabConfig();
-  persistTabConfig(order, cur.hidden, "global");
+  tabConfig.value = saveTabConfig({ order, hidden: cur.hidden });
 }
 
 // tab 条宽度自适应：视口缩小时先收右侧按钮（mini），更窄再隐藏 tab 文字（compact）
@@ -1127,29 +1019,7 @@ async function onConfirm(e) {
   background: var(--border);
   color: var(--text);
 }
-/* tab 右键菜单 + 占位 */
-.tab-cxt-menu {
-  position: fixed;
-  z-index: 4000;
-  min-width: 150px;
-  padding: 4px;
-  background: var(--bg-card);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-md);
-}
-.tab-cxt-item {
-  padding: 7px 12px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  border-radius: 4px;
-  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
-}
-.tab-cxt-item:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
+/* 占位 */
 .tab-placeholder {
   display: flex;
   flex-direction: column;

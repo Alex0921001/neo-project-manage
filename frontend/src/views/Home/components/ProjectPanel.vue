@@ -3,9 +3,6 @@
     <div class="panel-header">
       <div class="header-main">
         <h2>{{ currentSetLabel }}</h2>
-        <button class="header-gear" title="状态分组配置" @click="statusCfgShow = true">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        </button>
       </div>
       <div class="header-actions">
         <!-- 项目集筛选：替代原先顶部横条，clearable 清空即「全部项目」；高度/圆角对齐右侧搜索框 -->
@@ -105,27 +102,19 @@
       @open="onArchivedOpen"
       @restore="restoreFromModal"
     />
-
-    <StatusGroupConfigModal
-      :show="statusCfgShow"
-      :config="statusConfig"
-      @update:show="statusCfgShow = $event"
-      @change="onStatusConfigChange"
-    />
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, watch, toRefs } from "vue";
 import { listProjects, createProject, updateProject, copyProject as copyProjectApi } from "../../../api/modules/project.js";
-import { getStatusGroups, updateStatusGroups } from "../../../api/modules/statusGroup.js";
+import { getStatusGroups } from "../../../api/modules/statusGroup.js";
 import { toast } from "../../../toast.js";
 import { computeDisplayStatus } from "../../../utils/status.js";
 import { sortProjectItems, DEFAULT_PROJECT_SORT } from "../../../utils/projectSort.js";
 import ProjectCard from "./ProjectCard.vue";
 import ProjectFormModal from "./ProjectFormModal.vue";
 import ArchivedProjectsModal from "./ArchivedProjectsModal.vue";
-import StatusGroupConfigModal from "./StatusGroupConfigModal.vue";
 import { getUnreadCount } from "../../../api/modules/message.js";
 
 const props = defineProps({
@@ -151,7 +140,7 @@ function onSetFilterChange(v) {
   emit("set-filter", id);
 }
 
-// ===== 状态分组配置（全局一份，改动即时生效 + 静默保存） =====
+// ===== 状态分组配置（全局一份，读取用于分组渲染；修改入口在设置页「界面」） =====
 // 默认值兜底：配置未到达前首屏按默认顺序/显隐渲染，避免列表空白
 const DEFAULT_STATUS_CONFIG = {
   order: ["预开始", "待开始", "进行中", "预结束", "已完成", "已取消", "已归档"],
@@ -160,7 +149,6 @@ const DEFAULT_STATUS_CONFIG = {
   sort: "default",
 };
 const statusConfig = ref(DEFAULT_STATUS_CONFIG);
-const statusCfgShow = ref(false);
 const groupAllShow = ref(false);
 const groupAllShowRestore = ref(false);
 const groupAllItems = ref([]);
@@ -169,13 +157,6 @@ const groupAllTitle = ref("");
 async function loadStatusConfig() {
   const res = await getStatusGroups({ _t: Date.now() });
   if (res && res.ok && res.data?.config) statusConfig.value = res.data.config;
-}
-
-/** 配置变更：先落本地（立即重绘），再静默写后台；失败重试一次，不弹提示 */
-async function onStatusConfigChange(next) {
-  statusConfig.value = next;
-  const res = await updateStatusGroups(next);
-  if (!res || !res.ok) await updateStatusGroups(next);
 }
 
 /** 打开某分组的「查看全部」弹窗（继承当前项目集与搜索条件，数据源即 group.items） */
@@ -436,25 +417,6 @@ defineExpose({ load, setFilter, filSetId });
   border-bottom: 1px solid var(--border-light);
 }
 .header-main { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.header-gear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin-left: 2px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-tertiary);
-  cursor: pointer;
-  align-self: center;
-  transition: all var(--duration-fast) var(--ease-out);
-}
-.header-gear:hover {
-  color: var(--text);
-  background: var(--bg-hover);
-}
 .header-main h2 {
   font-size: 22px;
   font-weight: 700;

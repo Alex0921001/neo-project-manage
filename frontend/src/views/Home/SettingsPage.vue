@@ -1,82 +1,111 @@
 <template>
   <div class="stp-page">
-    <!-- 左栏（70%）：功能卡片，后续新功能依次往下加 -->
-    <div class="stp-main">
-      <!-- 数据目录（仅桌面端提供管理接口） -->
-      <section v-if="isDesktopMode" class="stp-card">
-        <h3 class="stp-card-title">数据目录</h3>
+    <!-- 左侧页签菜单：界面 / 数据 / 版本信息 -->
+    <nav class="stp-nav">
+      <button
+        v-for="t in TABS"
+        :key="t.key"
+        type="button"
+        class="stp-nav-item"
+        :class="{ active: tab === t.key }"
+        @click="selectTab(t.key)"
+      >
+        <el-icon class="stp-nav-icon"><component :is="t.icon" /></el-icon>
+        <span class="stp-nav-label">{{ t.label }}</span>
+      </button>
+    </nav>
 
-        <div class="stp-field">
-          <div class="stp-label">当前数据目录</div>
-          <div class="stp-path">{{ info?.dataDir || "加载中..." }}</div>
-          <div v-if="info?.configFile" class="stp-hint">配置文件：{{ info.configFile }}</div>
-        </div>
+    <!-- 右侧内容区 -->
+    <div class="stp-content">
+      <!-- 界面：状态分组配置 + Tab 设置（均全局生效） -->
+      <template v-if="tab === 'ui'">
+        <section class="stp-card">
+          <h3 class="stp-card-title">状态分组配置</h3>
+          <StatusGroupConfigPanel />
+        </section>
 
-        <div class="stp-field">
-          <div class="stp-label">修改数据目录</div>
-          <div class="stp-row">
-            <input
-              v-model="target"
-              class="stp-input"
-              type="text"
-              placeholder="输入绝对路径，或点击右侧选择目录"
-              @keydown.enter="inspect"
-            />
-            <button type="button" class="stp-btn" :disabled="busy" @click="pickDir">选择目录</button>
-            <button type="button" class="stp-btn" :disabled="busy || !target.trim()" @click="inspect">检测</button>
-          </div>
-          <div v-if="inspectError" class="stp-status stp-status-error">{{ inspectError }}</div>
-          <div v-else-if="inspected" class="stp-status" :class="statusClass">{{ statusText }}</div>
-          <div class="stp-hint">
-            切换时默认把当前数据复制到新目录，原目录保留不动；目标目录已有项目数据时仅切换指向，不覆盖目标数据。
-          </div>
-          <div class="stp-actions">
-            <button
-              type="button"
-              class="stp-btn stp-btn-primary"
-              :disabled="!canSwitch || busy"
-              @click="confirmSwitch"
-            >{{ busy ? "处理中..." : actionLabel }}</button>
-          </div>
-        </div>
-      </section>
+        <section class="stp-card">
+          <h3 class="stp-card-title">Tab 设置</h3>
+          <TabConfigPanel />
+        </section>
+      </template>
 
-      <!-- 数据导入导出 -->
-      <section class="stp-card">
-        <h3 class="stp-card-title">数据导入导出</h3>
-        <div class="stp-hint">把数据导出为 zip 压缩包，或从导出包导入。导入按名称判重：同名已存在的数据会跳过，不覆盖。项目导入时自动包含任务、需求、方案、验证、备注、文件记录、审计、批注、评论、版本等。</div>
-        <div class="stp-io-actions">
-          <button type="button" class="stp-btn stp-btn-primary" @click="exportShow = true">导出数据</button>
-          <button type="button" class="stp-btn" :disabled="importing" @click="triggerImport">{{ importing ? "导入中..." : "导入数据" }}</button>
-          <input ref="fileInputRef" type="file" accept=".zip" style="display: none" @change="onPickImportFile" />
-        </div>
-      </section>
+      <!-- 数据：数据目录 + 数据导入导出 -->
+      <template v-else-if="tab === 'data'">
+        <section v-if="isDesktopMode" class="stp-card">
+          <h3 class="stp-card-title">数据目录</h3>
+
+          <div class="stp-field">
+            <div class="stp-label">当前数据目录</div>
+            <div class="stp-path">{{ info?.dataDir || "加载中..." }}</div>
+            <div v-if="info?.configFile" class="stp-hint">配置文件：{{ info.configFile }}</div>
+          </div>
+
+          <div class="stp-field">
+            <div class="stp-label">修改数据目录</div>
+            <div class="stp-row">
+              <input
+                v-model="target"
+                class="stp-input"
+                type="text"
+                placeholder="输入绝对路径，或点击右侧选择目录"
+                @keydown.enter="inspect"
+              />
+              <button type="button" class="stp-btn" :disabled="busy" @click="pickDir">选择目录</button>
+              <button type="button" class="stp-btn" :disabled="busy || !target.trim()" @click="inspect">检测</button>
+            </div>
+            <div v-if="inspectError" class="stp-status stp-status-error">{{ inspectError }}</div>
+            <div v-else-if="inspected" class="stp-status" :class="statusClass">{{ statusText }}</div>
+            <div class="stp-hint">
+              切换时默认把当前数据复制到新目录，原目录保留不动；目标目录已有项目数据时仅切换指向，不覆盖目标数据。
+            </div>
+            <div class="stp-actions">
+              <button
+                type="button"
+                class="stp-btn stp-btn-primary"
+                :disabled="!canSwitch || busy"
+                @click="confirmSwitch"
+              >{{ busy ? "处理中..." : actionLabel }}</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="stp-card">
+          <h3 class="stp-card-title">数据导入导出</h3>
+          <div class="stp-hint">把数据导出为 zip 压缩包，或从导出包导入。导入按名称判重：同名已存在的数据会跳过，不覆盖。项目导入时自动包含任务、需求、方案、验证、备注、文件记录、审计、批注、评论、版本等。</div>
+          <div class="stp-io-actions">
+            <button type="button" class="stp-btn stp-btn-primary" @click="exportShow = true">导出数据</button>
+            <button type="button" class="stp-btn" :disabled="importing" @click="triggerImport">{{ importing ? "导入中..." : "导入数据" }}</button>
+            <input ref="fileInputRef" type="file" accept=".zip" style="display: none" @change="onPickImportFile" />
+          </div>
+        </section>
+      </template>
+
+      <!-- 版本信息 -->
+      <template v-else>
+        <section class="stp-card">
+          <h3 class="stp-card-title">版本信息</h3>
+          <div class="stp-info">
+            <div class="stp-info-row">
+              <span class="stp-info-key">版本号</span>
+              <span class="stp-info-val stp-ver">v{{ versionInfo?.version || "—" }}</span>
+            </div>
+            <div class="stp-info-row">
+              <span class="stp-info-key">版本来源</span>
+              <span class="stp-info-val">{{ versionInfo?.source || "—" }}{{ versionInfo?.fallback ? "（静态兜底）" : "" }}</span>
+            </div>
+            <div class="stp-info-row">
+              <span class="stp-info-key">前端构建时间</span>
+              <span class="stp-info-val">{{ fmtDateTime(versionInfo?.frontendBuiltAt) }}</span>
+            </div>
+            <div class="stp-info-row">
+              <span class="stp-info-key">后端加载时间</span>
+              <span class="stp-info-val">{{ fmtDateTime(versionInfo?.loadedAt) }}</span>
+            </div>
+          </div>
+        </section>
+      </template>
     </div>
-
-    <!-- 右栏（30%）：版本信息 -->
-    <aside class="stp-side">
-      <section class="stp-card">
-        <h3 class="stp-card-title">版本信息</h3>
-        <div class="stp-info">
-          <div class="stp-info-row">
-            <span class="stp-info-key">版本号</span>
-            <span class="stp-info-val stp-ver">v{{ versionInfo?.version || "—" }}</span>
-          </div>
-          <div class="stp-info-row">
-            <span class="stp-info-key">版本来源</span>
-            <span class="stp-info-val">{{ versionInfo?.source || "—" }}{{ versionInfo?.fallback ? "（静态兜底）" : "" }}</span>
-          </div>
-          <div class="stp-info-row">
-            <span class="stp-info-key">前端构建时间</span>
-            <span class="stp-info-val">{{ fmtDateTime(versionInfo?.frontendBuiltAt) }}</span>
-          </div>
-          <div class="stp-info-row">
-            <span class="stp-info-key">后端加载时间</span>
-            <span class="stp-info-val">{{ fmtDateTime(versionInfo?.loadedAt) }}</span>
-          </div>
-        </div>
-      </section>
-    </aside>
 
     <!-- 导出选择弹窗 -->
     <FormDialog
@@ -129,6 +158,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
+import { Monitor, Coin, InfoFilled } from "@element-plus/icons-vue";
 import { toast } from "../../toast.js";
 import { confirmDialog } from "../../utils/confirm.js";
 import { getDesktopInfo, inspectDataDir, switchDataDir } from "../../api/modules/desktop.js";
@@ -138,10 +168,34 @@ import FormDialog from "../../components/FormDialog.vue";
 import FloatPanel from "../../components/FloatPanel.vue";
 import { exportData, importData } from "../../api/modules/transfer.js";
 import { pickFolder, setKbConfig } from "../../api/modules/knowledge.js";
+import StatusGroupConfigPanel from "./components/StatusGroupConfigPanel.vue";
+import TabConfigPanel from "./components/TabConfigPanel.vue";
 
 const emit = defineEmits(["changed"]);
 
-// 桌面端专属：数据目录设置；其他宿主下只展示版本信息
+// ===== 设置页签：界面 / 数据 / 版本信息 =====
+const TABS = [
+  { key: "ui", label: "界面", icon: Monitor },
+  { key: "data", label: "数据", icon: Coin },
+  { key: "version", label: "版本信息", icon: InfoFilled },
+];
+const SETTINGS_TAB_KEY = "neo-pm-settings-tab";
+
+function readTab() {
+  try {
+    const saved = localStorage.getItem(SETTINGS_TAB_KEY);
+    if (TABS.some((t) => t.key === saved)) return saved;
+  } catch { /* ignore */ }
+  return "ui";
+}
+const tab = ref(readTab());
+
+function selectTab(key) {
+  tab.value = key;
+  try { localStorage.setItem(SETTINGS_TAB_KEY, key); } catch { /* ignore */ }
+}
+
+// 桌面端专属：数据目录设置；其他宿主下「数据」只展示导入导出
 const isDesktopMode = isDesktop();
 
 const info = ref(null);
@@ -431,28 +485,73 @@ function showImportResult(data) {
 .stp-page {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  padding: 18px 28px 28px;
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 16px;
+  padding: 18px 28px 0 16px;
   box-sizing: border-box;
+  overflow: hidden;
 }
-/* 左栏 70%：功能卡片列 */
-.stp-main {
-  flex: 1 1 70%;
+
+/* 左侧页签菜单 */
+.stp-nav {
+  flex: 0 0 auto;
+  width: 136px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 2px;
+}
+.stp-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-md, 8px);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition: background var(--duration-fast, 0.14s) var(--ease-out, ease), color var(--duration-fast, 0.14s) var(--ease-out, ease);
+}
+.stp-nav-item:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.stp-nav-item.active {
+  background: var(--bg-hover);
+  color: var(--text);
+  font-weight: 700;
+}
+.stp-nav-icon {
+  flex: 0 0 auto;
+  font-size: 16px;
+}
+.stp-nav-label {
+  flex: 1 1 auto;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-/* 右栏 30%：版本信息 */
-.stp-side {
-  flex: 0 0 30%;
-  min-width: 220px;
+
+/* 右侧内容区 */
+.stp-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  padding-bottom: 28px;
 }
 .stp-card {
   display: flex;
