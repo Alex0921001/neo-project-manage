@@ -91,7 +91,7 @@
       v-model:show="catShow"
       :title="catEdit ? '编辑分类' : '添加分类'"
       :width="420"
-      :height="260"
+      :height="340"
       :form="catForm"
       :rules="catRules"
       :saving="catSaving"
@@ -393,7 +393,7 @@ onMounted(() => {
 
 /* ===== 左：分类 ===== */
 .dict-cats {
-  flex: 0 0 232px;
+  flex: 0 0 244px;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-light);
@@ -418,21 +418,22 @@ onMounted(() => {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px;
+  padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 .dict-cat {
+  flex: none; /* 列表超长时不被压缩，保持行高、由列表滚动 */
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 8px 0 10px;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px 0 12px;
   border-radius: var(--radius-sm, 6px);
   cursor: pointer;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 13.5px;
   transition: background var(--duration-fast, 0.14s) ease, color var(--duration-fast, 0.14s) ease;
 }
 .dict-cat:hover { background: var(--bg-hover); color: var(--text); }
@@ -467,14 +468,14 @@ onMounted(() => {
 .dict-cat:hover .dict-cat-ops { display: inline-flex; }
 .dict-cat:hover .dict-cat-count { display: none; }
 .dict-cat-ops button {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: none;
   border-radius: 3px;
   background: transparent;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
   cursor: pointer;
   display: inline-flex;
