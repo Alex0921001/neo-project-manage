@@ -1,9 +1,8 @@
 <template>
   <div class="graph-overlay">
     <div class="graph-bar">
-      <button class="graph-btn graph-back" title="返回项目详情" @click="$emit('close')">
+      <button class="graph-btn graph-back" title="返回项目详情" aria-label="返回项目详情" @click="$emit('close')">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
-        返回
       </button>
       <span class="graph-title">{{ graph?.project?.name || "导图预览" }}</span>
       <div class="graph-tools">
@@ -688,7 +687,7 @@ onBeforeUnmount(() => {
   background: var(--bg-hover, #f3f4f6);
   color: var(--text, #111827);
 }
-.graph-back { font-weight: 600; }
+.graph-back { width: 28px; height: 28px; padding: 0; justify-content: center; }
 .graph-zoom {
   min-width: 42px;
   text-align: center;

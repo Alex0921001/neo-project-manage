@@ -24,9 +24,8 @@
     <template v-else>
       <div class="kb-head">
         <div class="kb-head-left">
-          <button class="kb-back-btn" :disabled="!currentDir" title="返回上一级" @click="goUp">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
-            返回上一级
+          <button class="kb-back-btn" :disabled="!currentDir" title="返回上一级" aria-label="返回上一级" @click="goUp">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
           </button>
           <div class="kb-crumb" :title="rootDir">
             <button class="kb-crumb-seg kb-crumb-root" @click="goDir('')">{{ rootName || rootDir }}</button>
@@ -648,14 +647,15 @@ onUnmounted(() => {
 .kb-back-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
   flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  padding: 0;
   border: 1px solid var(--border-light);
   background: var(--bg-card);
   color: var(--text-secondary);
   border-radius: var(--radius-sm);
-  padding: 5px 10px;
-  font-size: 12.5px;
   cursor: pointer;
   transition: all var(--duration-fast) var(--ease-out);
 }
