@@ -762,7 +762,7 @@ onBeforeUnmount(() => {
 }
 .qsn-swatch:hover { transform: translateY(-1px); }
 
-/* 内容区：只有 Y 轴 2px 滚动条，水平自动折行 */
+/* 内容区：水平自动折行（滚动条全站隐藏，见 App.vue） */
 .qsn-body {
   flex: 1;
   min-height: 0;
@@ -770,15 +770,6 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 10px 12px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(80, 70, 50, 0.28) transparent;
-}
-.qsn-body::-webkit-scrollbar { width: 2px; }
-.qsn-body::-webkit-scrollbar-track { background: transparent; }
-.qsn-body::-webkit-scrollbar-thumb {
-  width: 2px;
-  border-radius: 2px;
-  background: rgba(80, 70, 50, 0.28);
 }
 .qsn-content {
   min-height: 22px;

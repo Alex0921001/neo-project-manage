@@ -1061,15 +1061,7 @@ function riskParts(r) {  const desc = String(r?.desc || "");
   inset: 0;
   overflow-y: auto;
   padding-right: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
 }
-.ov-tl-scroll::-webkit-scrollbar { width: 5px; }
-.ov-tl-scroll::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 3px;
-}
-.ov-tl-scroll::-webkit-scrollbar-track { background: transparent; }
 /* Drawer 内列表：撑满高度滚动，间距更宽松 */
 .ov-tl-list-drawer {
   gap: 16px;

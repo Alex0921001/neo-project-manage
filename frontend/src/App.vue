@@ -356,14 +356,20 @@ input, textarea, select { font-family: inherit; }
   font-size: 14px;
 }
 
-/* === Scrollbar === */
-::-webkit-scrollbar { width: 5px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb {
-  background: oklch(0.85 0 0);
-  border-radius: 3px;
+/* === Scrollbar：全站隐藏滚动条，不影响滚动功能 === */
+* {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE / 旧 Edge */
 }
-::-webkit-scrollbar-thumb:hover { background: oklch(0.75 0 0); }
+*::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+}
+/* Element Plus 自绘滚动条（el-scrollbar） */
+.el-scrollbar__bar {
+  display: none;
+}
 
 /* === Selection === */
 ::selection { background: oklch(0.88 0 0 / 0.35); }
