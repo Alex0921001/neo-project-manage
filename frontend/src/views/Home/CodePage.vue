@@ -8,9 +8,7 @@
   >
     <!-- 顶部：右上角只有刷新按钮 -->
     <div class="code-topbar">
-      <button type="button" class="code-refresh" :class="{ spinning: loading }" title="刷新" :disabled="loading" @click="refresh">
-        <el-icon><Refresh /></el-icon>
-      </button>
+      <RefreshButton :loading="loading" @click="refresh" />
     </div>
 
     <!-- 缺省页：与其它页面缺省状态一致（图标 + 标题 + 描述 + 主按钮） -->
@@ -89,9 +87,9 @@
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
-import { Refresh } from "@element-plus/icons-vue";
 import { toast } from "../../toast.js";
 import { confirmDialog } from "../../utils/confirm.js";
+import RefreshButton from "../../components/RefreshButton.vue";
 import { listCodeRepos, deleteCodeRepo, openCodeFolder, openCodeInVscode } from "../../api/modules/code.js";
 import CodeRepoCard from "./components/code/CodeRepoCard.vue";
 import CodeRepoDetail from "./components/code/CodeRepoDetail.vue";
@@ -314,34 +312,6 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: flex-end;
   margin-bottom: 10px;
-}
-.code-refresh {
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border-light);
-  border-radius: 6px;
-  background: var(--bg-card);
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-size: 15px;
-  transition: all var(--duration-fast, 0.14s) ease;
-}
-.code-refresh:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-.code-refresh:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.code-refresh.spinning :deep(svg) {
-  animation: code-spin 0.9s linear infinite;
-}
-@keyframes code-spin {
-  to { transform: rotate(360deg); }
 }
 
 /* 缺省页 */

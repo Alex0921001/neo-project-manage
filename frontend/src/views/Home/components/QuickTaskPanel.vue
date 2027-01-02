@@ -18,9 +18,7 @@
         </select>
       </div>
       <div class="qtp-toolbar-right">
-        <button class="qtp-tool-btn qtp-refresh-btn" title="刷新" :disabled="refreshing" @click="refresh">
-          <svg :class="{ 'spin-once': spinOnce }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" @animationend="spinOnce = false"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-        </button>
+        <RefreshButton :loading="refreshing" @click="refresh" />
       </div>
     </div>
 
@@ -188,6 +186,7 @@ import { confirmDialog } from "../../../utils/confirm.js";
 import { sanitizeNoteHtml, plainToHtml, packQuickNotes } from "../../../utils/quickNote.js";
 import FormDialog from "../../../components/FormDialog.vue";
 import FloatPanel from "../../../components/FloatPanel.vue";
+import RefreshButton from "../../../components/RefreshButton.vue";
 import QuickStickyNote from "./QuickStickyNote.vue";
 
 const emit = defineEmits(["open-project", "changed", "count-change"]);
@@ -235,7 +234,6 @@ async function load() {
 async function refresh() {
   if (refreshing.value) return;
   refreshing.value = true;
-  spinOnce.value = true;
   try {
     await Promise.all([load(), loadArchCount()]);
   } finally {
@@ -243,7 +241,6 @@ async function refresh() {
   }
 }
 const refreshing = ref(false);
-const spinOnce = ref(false);
 
 // ===== 画布平移（视口位置本地持久化，刷新后保持上次视角）=====
 const PAN_KEY = "neo-pm-quick-canvas-pan";
@@ -794,9 +791,6 @@ defineExpose({ load, refresh });
   cursor: pointer;
 }
 .qtp-filter:focus { border-color: var(--text-tertiary); }
-.qtp-refresh-btn { width: 30px; padding: 0; justify-content: center; }
-.qtp-refresh-btn .spin-once { animation: qtp-spin 0.5s cubic-bezier(0.4, 0, 0.2, 1) 1; }
-@keyframes qtp-spin { to { transform: rotate(360deg); } }
 
 /* 第二行：无限画布 */
 .qtp-canvas {

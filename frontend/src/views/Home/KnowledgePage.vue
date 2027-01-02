@@ -50,7 +50,7 @@
             <option value="type">类型排序</option>
           </select>
           <button class="kb-tool-btn" :disabled="choosing" @click="chooseRoot">{{ choosing ? "选择中…" : "更换目录" }}</button>
-          <button class="kb-tool-btn" @click="loadDir(currentDir)">刷新</button>
+          <RefreshButton :loading="listLoading" @click="loadDir(currentDir)" />
         </div>
       </div>
 
@@ -152,6 +152,7 @@ import {
 } from "../../api/modules/knowledge.js";
 import { openFile as openFileApi, openFolder as openFolderApi } from "../../api/modules/file.js";
 import { toast } from "../../toast.js";
+import RefreshButton from "../../components/RefreshButton.vue";
 import KnowledgePreviewPanel from "./components/KnowledgePreviewPanel.vue";
 import KnowledgeNewModal from "./components/KnowledgeNewModal.vue";
 
