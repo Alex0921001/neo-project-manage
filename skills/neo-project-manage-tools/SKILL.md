@@ -59,7 +59,7 @@ ID 不能猜，按这条链路走：
 | `update_dict_categories` | `items`（`items[].id`）|
 | `delete_dict_categories` | `ids`（内置分类不可删；分类下有明细时拒绝） |
 | `create_dict_items` | `items`（`items[].name`、`items[].value`；categoryId 或 categoryCode）|
-| `update_dict_items` | `items`（`items[].id`；value 创建后不可改）|
+| `update_dict_items` | `items`（`items[].id`；可改 name / value / remark / enabled，同分类内名称与值唯一）|
 | `delete_dict_items` | `ids`（project_set 明细下有项目时拒绝） |
 
 ## 四、项目

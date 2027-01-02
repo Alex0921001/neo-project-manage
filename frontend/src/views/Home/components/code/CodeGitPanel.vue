@@ -1,6 +1,6 @@
 <template>
-  <!-- Git 列：仅 git 仓库显示（提交时间轴 + 拉取 + 提交 / 推送） -->
-  <aside v-if="isGit" class="cgr">
+  <!-- Git 列：常驻渲染（切换仓库时不挂载/卸载，避免页面抖动）；非 git 仓库显示提示 -->
+  <aside class="cgr">
     <div class="cgr-head">
       <span class="cgr-title">Git 提交</span>
       <!-- 切换分支（可搜索）；有未提交文件时后端阻断 -->
@@ -10,7 +10,7 @@
         filterable
         :model-value="currentBranch"
         :loading="branchesLoading"
-        :disabled="switching || !branches.length"
+        :disabled="switching || !isGit || !branches.length"
         placeholder="切换分支"
         @change="onPickBranch"
       >
@@ -19,8 +19,12 @@
     </div>
 
     <div class="cgr-scroll">
-      <div v-if="gitState.error" class="cgr-error">{{ gitState.error }}</div>
-      <div v-else-if="!gitState.commits.length" class="cgr-empty">暂无提交记录</div>
+      <div v-if="gitState.error" class="cgr-error">
+        <div class="cgr-error-title">读取 Git 信息失败</div>
+        <div class="cgr-error-msg">{{ gitState.error }}</div>
+      </div>
+      <div v-else-if="!gitReady" class="cgr-empty">加载中…</div>
+      <div v-else-if="!isGit || !gitState.commits.length" class="cgr-empty">该仓库暂未配置git</div>
       <div v-else class="cgr-timeline">
         <div
           v-for="(c, i) in gitState.commits"
@@ -44,7 +48,7 @@
       </div>
     </div>
 
-    <div class="cgr-commit">
+    <div v-if="isGit && !gitState.error" class="cgr-commit">
       <textarea
         v-model="commitMsg"
         class="cgr-commit-input"
@@ -52,7 +56,6 @@
         placeholder="提交信息；提交所有文件"
       ></textarea>
       <div class="cgr-commit-ops">
-        <span class="cgr-commit-tip">提交当前所有未提交的内容</span>
         <div class="cgr-commit-btns">
           <button type="button" class="cgr-btn" :disabled="busy" @click="pull">
             {{ pulling ? "拉取中…" : "拉取" }}
@@ -89,7 +92,10 @@ const props = defineProps({
 
 const isGit = ref(false);
 const gitState = ref({ isGit: false, commits: [], error: "" });
-const gitLoading = ref(false);
+// 当前仓库的 git 信息是否已拉回（切换仓库后先显示「加载中…」，避免闪现上一个仓库的内容）
+const gitReady = ref(false);
+// 请求序号：快速连续切换仓库时丢弃过期响应
+let gitSeq = 0;
 const commitMsg = ref("");
 const committing = ref(false);
 const pulling = ref(false);
@@ -136,9 +142,10 @@ async function onPickBranch(name) {
 }
 
 async function loadGit() {
-  gitLoading.value = true;
+  const seq = ++gitSeq;
   try {
     const res = await getCodeGitLog(props.repo.id, { silent: true });
+    if (seq !== gitSeq) return;
     if (res?.ok && res.data) {
       gitState.value = { isGit: !!res.data.isGit, commits: res.data.commits || [], error: res.data.error || "" };
     } else {
@@ -146,7 +153,7 @@ async function loadGit() {
     }
     isGit.value = !!gitState.value.isGit;
   } finally {
-    gitLoading.value = false;
+    if (seq === gitSeq) gitReady.value = true;
   }
 }
 
@@ -206,15 +213,21 @@ async function push() {
   }
 }
 
+// 切换仓库 / 外部刷新：重新拉取；只有换仓库才清空旧内容（Git 列常驻，不卸载不抖）
+let loadedRepoId = "";
 watch(
   () => [props.repo?.id, props.refreshKey],
   ([id]) => {
     if (!id) return;
-    isGit.value = false;
-    gitState.value = { isGit: false, commits: [], error: "" };
-    branches.value = [];
-    currentBranch.value = "";
-    commitMsg.value = "";
+    if (id !== loadedRepoId) {
+      loadedRepoId = id;
+      gitReady.value = false;
+      isGit.value = false;
+      gitState.value = { isGit: false, commits: [], error: "" };
+      branches.value = [];
+      currentBranch.value = "";
+      commitMsg.value = "";
+    }
     loadGit();
     loadBranches();
   },
@@ -266,12 +279,27 @@ function fmtGitDate(iso) {
   padding: 10px 14px;
 }
 .cgr-error {
-  padding: 6px 8px;
-  border-radius: 6px;
+  margin: 4px 0;
+  padding: 18px 14px;
+  border-radius: 8px;
   background: var(--bg-hover);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.cgr-error-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.cgr-error-msg {
+  max-width: 100%;
   font-size: 11.5px;
-  color: var(--status-delay-text, #b45309);
-  word-break: break-all;
+  line-height: 1.6;
+  color: var(--text-tertiary);
+  word-break: break-word;
 }
 .cgr-empty {
   padding: 30px 0;
@@ -387,12 +415,8 @@ function fmtGitDate(iso) {
 .cgr-commit-ops {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
-}
-.cgr-commit-tip {
-  font-size: 11px;
-  color: var(--text-tertiary);
 }
 .cgr-commit-btns {
   flex: none;

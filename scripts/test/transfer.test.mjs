@@ -69,8 +69,9 @@ test("导入导出：全量导出→新库导入（按名称去重）→知识�
     assert.equal(s1.customers.created, 1);
     assert.equal(s1.quickTasks.created, 1);
     assert.equal(s1.dictCategories.created, 1);
-    assert.equal(s1.dictCategories.skipped, 1, "内置项目集分类同名跳过");
+    assert.equal(s1.dictCategories.skipped, 2, "内置分类（项目集 / 常用命令）同名跳过");
     assert.equal(s1.dictItems.created, 2);
+    assert.equal(s1.dictItems.skipped, 6, "常用命令内置明细同名跳过");
     assert.equal(s1.kbFiles, 0);
 
     const bp = B.listProjects();

@@ -35,7 +35,7 @@ function expectThrow(fn, pattern) {
 }
 
 // ===== 1. 字典（含内置「项目集」分类） =====
-test("字典：分类/明细 CRUD、唯一性、值不可改、引用保护", () => {
+test("字典：分类/明细 CRUD、唯一性、值可改、引用保护", () => {
   const cats = data.listDictCategories();
   const ps = cats.find((c) => c.code === "project_set");
   assert.ok(ps && ps.builtin, "应内置项目集分类");
@@ -53,10 +53,17 @@ test("字典：分类/明细 CRUD、唯一性、值不可改、引用保护", ()
   expectThrow(() => data.createDictItem({ categoryId: ps.id, name: "  ", value: "v-empty" }), /不能为空/);
   expectThrow(() => data.createDictItem({ categoryId: ps.id, name: "无值", value: "" }), /不能为空/);
 
-  // 值不可改，名称可改
-  expectThrow(() => data.updateDictItem(set.id, { value: "changed" }), /不可修改/);
+  // 值可改（同分类内唯一），名称可改
+  const valChanged = data.updateDictItem(set.id, { value: "test-set-2" });
+  assert.equal(valChanged.value, "test-set-2");
+  assert.equal(valChanged.name, "测试集");
+  const another = data.createDictItem({ categoryId: ps.id, name: "另一个集", value: "other-set" });
+  expectThrow(() => data.updateDictItem(another.id, { value: "test-set-2" }), /已存在/);
+  expectThrow(() => data.updateDictItem(another.id, { value: "" }), /不能为空/);
+  data.deleteDictItem(another.id);
   const updated = data.updateDictItem(set.id, { name: "改名集", remark: "备注", enabled: false });
   assert.equal(updated.name, "改名集");
+  assert.equal(updated.value, "test-set-2");
   assert.equal(updated.enabled, false);
 
   // 项目集读取接口从字典读（含停用项）

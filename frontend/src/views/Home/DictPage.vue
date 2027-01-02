@@ -120,8 +120,7 @@
         <el-input v-model="itemForm.name" maxlength="20" show-word-limit placeholder="下拉展示的名称" />
       </el-form-item>
       <el-form-item label="值" prop="value">
-        <el-input v-model="itemForm.value" :disabled="!!itemEdit" maxlength="50" placeholder="存储值（创建后不可修改）" />
-        <div v-if="itemEdit" class="dict-form-tip">值创建后不可修改</div>
+        <el-input v-model="itemForm.value" maxlength="50" placeholder="存储值（同分类内唯一）" />
       </el-form-item>
       <el-form-item label="备注">
         <el-input v-model="itemForm.remark" maxlength="200" placeholder="可选" />
@@ -297,12 +296,13 @@ async function saveItem() {
   if (itemSaving.value) return;
   const name = itemForm.name.trim();
   const value = itemForm.value.trim();
-  if (!name || (!itemEdit.value && !value)) return;
+  if (!name || !value) return;
   itemSaving.value = true;
   try {
     const res = itemEdit.value
       ? await updateDictItem(itemEdit.value.id, {
           name,
+          value,
           remark: itemForm.remark,
           enabled: itemForm.enabled,
         })
@@ -650,10 +650,5 @@ onMounted(() => {
   justify-content: center;
   color: var(--text-tertiary);
   font-size: 13px;
-}
-.dict-form-tip {
-  margin-top: 4px;
-  font-size: 11.5px;
-  color: var(--text-tertiary);
 }
 </style>

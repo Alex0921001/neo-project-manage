@@ -62,7 +62,7 @@
         @open-project="$emit('open-project', $event)"
         @open-customer="$emit('open-customer', $event)"
       />
-      <!-- Git 单独一列：仅当前仓库是 git 仓库时显示（非 git 不渲染） -->
+      <!-- Git 单独一列：常驻显示（非 git 仓库时列内提示「该仓库暂未配置git」，切换仓库不抖） -->
       <CodeGitPanel v-if="activeRepo" :repo="activeRepo" :refresh-key="detailKey" />
     </div>
 

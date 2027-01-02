@@ -113,7 +113,7 @@ SQLite（better-sqlite3，WAL 模式）存于 `ctx.dataDir/projects.sqlite`：
 | `delete_dict_categories` | 批量删除字典分类（内置分类不可删） | 写 |
 | `list_dict_items` | 列出某分类下字典明细（project_set 即项目集） | 读 |
 | `create_dict_items` | 批量新增字典明细 | 写 |
-| `update_dict_items` | 批量修改字典明细（值不可改） | 写 |
+| `update_dict_items` | 批量修改字典明细（名称 / 值 / 备注 / 启停用；同分类内名称与值唯一） | 写 |
 | `delete_dict_items` | 批量删除字典明细（被引用时拒绝） | 写 |
 | `list_projects` | 列出项目（可按项目集筛选） | 读 |
 | `get_project` | 获取项目详情（含任务、文件） | 读 |

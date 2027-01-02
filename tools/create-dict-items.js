@@ -16,7 +16,7 @@ export const parameters = {
           categoryId: { type: "string", description: "分类 ID（与 categoryCode 二选一）" },
           categoryCode: { type: "string", description: "分类 code（如 project_set）" },
           name: { type: "string", description: "明细名称（最多 20 字符）" },
-          value: { type: "string", description: "明细值（最多 50 字符，创建后不可修改）" },
+          value: { type: "string", description: "明细值（最多 50 字符，同分类内唯一）" },
           remark: { type: "string", description: "备注（可选）" },
           enabled: { type: "boolean", description: "是否启用（默认 true）" },
         },
