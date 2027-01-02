@@ -43,9 +43,9 @@
 10. list_messages { } / get_message_config { } → 消息中心 / 提醒配置
 ```
 
-## 工具清单（tools/ 145 个，实际注册 133 个）
+## 工具清单（tools/ 179 个，实际注册 74 个）
 
-> v3.5.0 起 `tools-hidden.json` 中的 12 个工具不注册到宿主工具表与 MCP（源码保留）：`ask_project`、`generate_report`、`get_project_risks`、`get_project_summaries`、`list_project_risks`、`summarize_project`、`list_messages`、`get_message_unread_count`、`get_message_config`、`update_message_config`、`mark_message_read`、`delete_message`。下表保留源码层面的完整清单。
+> 本版起 `tools-hidden.json` 里的 105 个工具不注册到宿主工具表与 MCP（源码保留）：① v3.5.0 的 12 个（项目概览与消息中心：`ask_project`、`generate_report` 等）；② 单条增删改（已由对应批量版替代）；③ 审计查询 `list_audit_logs`、项目会话关联三件套、项目文件与文件夹写操作（6 个）、方案转任务 `convert_plans_to_tasks`、字典增删改（6 个）、项目关联客户读写（`get_project_customers` / `set_project_customers`）、`read_project_file`、`import_plan_files`、`verify_assertion_items`、版本管理（`list_versions` / `restore_versions` / `set_version_labels`）。增删改**只保留批量版**：单次只传 1 条即可当单条用。`quick_task_archive` 已改名 `archive_quick_tasks`。下表保留源码层面的完整清单，**当前注册的 74 个**见 `docs/capabilities.md` 的「Agent 工具」表。
 
 ### 创建
 
@@ -106,7 +106,7 @@
 | `delete_verification` | 删除验证卡（级联删卡内验证项，审计留痕）|
 | `delete_verification_item` | 删除验证项（内容快照审计）|
 | `quick_task_delete` | 删除临时任务（未完成/已完成/已转化均可直删）|
-| `quick_task_archive` | 归档临时任务（单条/批量/全部已完成已转化）|
+| `archive_quick_tasks` | 归档临时任务（单条/批量/全部已完成已转化）|
 | `delete_comment` | 删除统一评论（删除留审计）|
 | `delete_project_file` | 删除文件登记（不影响磁盘文件）|
 | `delete_project_folder` | 删除文件夹（真删除：递归删子孙夹+文件登记，磁盘不碰）|
@@ -180,7 +180,7 @@
 | --- | --- |
 | `quick_task_list` | 临时任务列表（status/keyword 筛选，归档态分页）|
 | `quick_task_add` / `quick_task_update` / `quick_task_delete` | 随手记新增 / 编辑与完成退回 / 删除 |
-| `quick_task_archive` | 归档（单条 / ids 批量 / all=true 全部已完成已转化）|
+| `archive_quick_tasks` | 归档（id 单条 / ids 批量 / all=true 全部已完成已转化）|
 | `quick_task_convert` | 转正式任务（事务内建任务 + 回写转化去向，任一步失败整体回滚）|
 
 ### 验证模块（V2.6）
@@ -291,7 +291,7 @@ list_audit_logs { "projectId": "xxx", "dateFrom": "2026-08-01", "dateTo": "2026-
 
 ## 工具暴露方式
 
-本插件对外只提供一条通道：**App 自身注册的工具**（`neo-project-manage_*`，当前 133 个），由 Hana 装载后按 `app/tools.expose-to-model` 授权暴露给模型。
+本插件对外只提供一条通道：**App 自身注册的工具**（`neo-project-manage_*`，当前 74 个），由 Hana 装载后按 `app/tools.expose-to-model` 授权暴露给模型。
 
 > v3.0.0 起已移除独立的 MCP server 通道（原 `mcp-server/index.js`）。接入统一走 App 工具，不再维护第二条同功能通道，避免同名工具重复与数据源分叉。
 

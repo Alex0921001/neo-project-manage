@@ -1,36 +1,34 @@
 ---
 name: neo-project-manage-tools
-description: 项目管理 App（neo-project-manage）129 个工具的参数索引，调用任何项目/任务类工具前先查这里。给全每个工具的必填参数、单条与批量接口的取舍、以及会直接报错的业务前置条件。触发场景：查项目进度、建任务或子任务、加便利贴批注、写方案或需求、发评论、跑验证卡与验证项、记临时任务、登记文件、管成员、看审计、全文检索、还原版本。
+description: 项目管理 App（neo-project-manage）74 个工具的参数索引，调用任何项目/任务类工具前先查这里。给全每个工具的必填参数、批量接口的取舍、以及会直接报错的业务前置条件。触发场景：查项目进度、建任务或子任务、加便利贴批注、写方案或需求、发评论、跑验证卡与验证项、记临时任务、管成员、全文检索。
 ---
 
 # 项目管理工具索引
 
-App id `neo-project-manage-v2`，129 个工具（tools/ 下共 141 个，其中 12 个在 `tools-hidden.json` 中隐藏，不注册）。下面的表就是索引：**参数列只列必填字段**，标「无」的表示必填为空，`items[].content` 这种写法表示数组元素内的必填字段。
+> ⚠️ **本版调整（v3.6.x）**：① 单条增删改全部下线，只用批量工具（单次传 1 条就是单条用法）；② 审计查询、项目会话关联、项目文件与文件夹写操作、方案转任务、字典增删改、项目关联客户读写、`read_project_file`、`import_plan_files`、`verify_assertion_items`、版本管理已下线；③ `quick_task_archive` 改名 `archive_quick_tasks`。下文出现的单条工具名（如 `create_task`）已不再注册，一律改用对应批量版（`create_tasks`，参数换成 items / tasks 数组）。当前 74 个工具全量清单见 `docs/capabilities.md` 的「Agent 工具（74 个）」表。
+
+App id `neo-project-manage-v2`，74 个工具（tools/ 下共 179 个，其中 105 个在 `tools-hidden.json` 中隐藏，不注册）。下面的表就是索引：**参数列只列必填字段**，标「无」的表示必填为空，`items[].content` 这种写法表示数组元素内的必填字段。
 
 ## 一、工具名被宿主截断成哈希
 
-宿主把工具名压成「前 4 个字符 + 12 位哈希」，例如 `..._crea_f27b4a7cdd10` 就是 `create_task`。后缀哈希不携带语义，129 个工具落在 23 个前缀里：
+宿主把工具名压成「前 4 个字符 + 12 位哈希」，例如 `..._crea_f27b4a7cdd10` 就是 `crea` 前缀的某个批量新建工具。后缀哈希不携带语义，74 个工具落在 13 个前缀里：
 
 | 前缀 | 数量 | 覆盖的动作 |
 |---|---|---|
-| `dele` | 26 | 全部删除 |
-| `upda` | 24 | 全部更新、编辑、状态流转 |
-| `list` | 19 | 全部列表查询 |
-| `crea` | 20 | 全部新建（单条） |
-| `get_` | 8 | 详情、配置 |
-| `add_` | 6 | 追加评论、追加验证项、登记客户文件 |
-| `quic` | 6 | 临时任务（quick_task_*） |
-| `link` / `unli` | 各 2 | 关联 / 解除关联 |
-| `set_` | 2 | 客户关联覆盖、版本备注 |
-| `togg` | 2 | 勾选 / 退回验证项 |
+| `dele` | 16 | 全部删除 |
+| `upda` | 15 | 全部更新、编辑、状态流转 |
+| `crea` | 13 | 全部新建（批量） |
+| `list` | 13 | 全部列表查询 |
+| `get_` | 7 | 详情查询 |
+| `add_` | 3 | 批量加评论 / 批量登记客户文件 |
 
-其余 12 个前缀各只对应一个工具：`clea`(clear_verification_group)、`conf`(confirm_annotations)、`conv`(convert_plan_to_task)、`impo`(import_plan_file)、`move`(move_project_file)、`read`(read_project_file)、`regi`(register_project_file)、`rena`(rename_verification_category)、`repo`(report_verification_result)、`rest`(restore_version)、`sear`(search_all)、`veri`(verify_assertion_items)。
+其余 7 个前缀各只对应一个工具：`arch`(archive_quick_tasks)、`conf`(confirm_annotations)、`conv`(convert_quick_tasks)、`quic`(quick_task_list)、`rena`(rename_verification_categories)、`repo`(report_verification_result)、`sear`(search_all)。
 
 用工具的三条纪律：
 
 1. 先按上面的前缀缩小范围，再在本文件按工具名查参数，**不要靠后缀哈希猜**。
-2. 表里查不到时，看会话工具表里工具自带的中文描述（133 个工具每个都有一句）；`tool_help` 不带参数能列出全部工具名但没有描述。`tool_search` 在部分环境不可用（`search_tokenizer_unavailable`），不要把它当唯一兑底。
-3. `dele_` 底下 26 个工具长得一模一样，全靠参数区分：看到 `taskIds` 就是任务、`annotationId` 就是批注、`planIds` 就是方案、`customerId`+`fileId` 就是客户文件。传错字段宿主会按 schema 报「xxx 不能为空」，代价是多一轮。
+2. 表里查不到时，看会话工具表里工具自带的中文描述（74 个工具每个都有一句）；`tool_help` 不带参数能列出全部工具名但没有描述。`tool_search` 在部分环境不可用（`search_tokenizer_unavailable`），不要把它当唯一兜底。
+3. `dele_` 底下 16 个工具长得一模一样，全靠参数区分：看到 `taskIds` 就是任务、`annotationIds` 就是批注、`planIds` 就是方案、`customerId`+`fileId` 就是客户文件。传错字段宿主会按 schema 报「xxx 不能为空」，代价是多一轮。
 
 ## 二、写操作之前先拿 ID
 
@@ -194,7 +192,7 @@ ID 不能猜，按这条链路走：
 | `quick_task_update` | `id`（`action` 取 complete/reopen） |
 | `update_quick_tasks` | `items`（`items[].id`） |
 | `quick_task_convert` | `id`+`projectId`（转正式任务） |
-| `quick_task_archive` | 无必填键，但 `id` / `ids` / `all=true` 必须给一个 |
+| `archive_quick_tasks` | 无必填键，但 `id` / `ids` / `all=true` 必须给一个 |
 | `quick_task_delete` | 无必填键，但 `id` / `archivedAll` 必须给一个 |
 | `delete_quick_tasks` | `ids` |
 
@@ -270,25 +268,36 @@ ID 不能猜，按这条链路走：
 | `restore_version` | `projectId`+`targetType`（plan/requirement）+`targetId`+`versionId` |
 | `set_version_label` | `projectId`+`versionId` |
 
-## 十五、单条与批量
+## 十五、批量工具（单条已下线）
 
-成对接口里**批量接口天然支持长度 1 的数组**，多条目一律用批量：
+单条增删改已全部下线，只用批量（**单次传 1 条就是单条用法**）：
 
-| 实体 | 单条 | 批量 |
-|---|---|---|
-| 任务 | `create_task` `update_task` `delete_task` | `create_tasks` `update_tasks` `delete_tasks` |
-| 批注 | `create_annotation` `update_annotation` `delete_annotation` | `create_annotations` `update_annotations` `delete_annotations` |
-| 方案 | `create_plan` `update_plan` `delete_plan` | `create_plans` `update_plans` `delete_plans` |
-| 需求 | `create_requirement` `update_requirement` `delete_requirement` | `create_requirements` `update_requirements` `delete_requirements` |
-| 评论 | `add_comment` `update_comment` `delete_comment` | `add_comments` `update_comments` `delete_comments` |
-| 验证卡 | `create_verification` `delete_verification` | `create_verifications` `delete_verifications` |
-| 验证项 | `add_verification_item` `update_verification_item` `toggle_verification_item` `delete_verification_item` | `create_verification_items` `update_verification_items` `toggle_verification_items` `delete_verification_items` |
-| 临时任务 | `quick_task_add` `quick_task_update` | `create_quick_tasks` `update_quick_tasks` `delete_quick_tasks` |
+| 实体 | 批量 |
+|---|---|
+| 项目 | `create_projects` `update_projects` `delete_projects` |
+| 任务 | `create_tasks` `update_tasks` `delete_tasks` |
+| 批注 | `create_annotations` `update_annotations` `delete_annotations` |
+| 方案 | `create_plans` `update_plans` `delete_plans` `add_plan_comments` `update_plan_comments` `delete_plan_comments` `import_plan_files` |
+| 需求 | `create_requirements` `update_requirements` `delete_requirements` `update_requirement_statuses` |
+| 评论 | `add_comments` `update_comments` `delete_comments` |
+| 验证卡 | `create_verifications` `update_verifications` `delete_verifications` |
+| 验证项 | `create_verification_items` `update_verification_items` `toggle_verification_items` `delete_verification_items` |
+| 验证分类 | `create_verification_categories` `rename_verification_categories` `delete_verification_categories` |
+| 客户 | `create_customers` `update_customers` `delete_customers` |
+| 客户备注 | `create_customer_notes` `update_customer_notes` `delete_customer_notes` |
+| 客户文件 | `add_customer_files` `delete_customer_files` |
+| 备注 | `create_notes` `update_notes` `delete_notes` |
+| 成员 | `create_members` `update_members` `delete_members` |
+| 临时任务 | `create_quick_tasks` `update_quick_tasks` `delete_quick_tasks` `convert_quick_tasks` |
+| 版本 | `restore_versions` `set_version_labels` |
+
+> 本版已再删：项目文件与文件夹写操作（`register_project_files` 等 6 个）、`convert_plans_to_tasks`、字典的 6 个增删改（字典只留 `list_dict_categories` / `list_dict_items`）。
 
 失败语义不一样，决定怎么分批：
 
-- **批量新增 = 事务包裹**，任一条校验失败整体回滚，全成或全不成。
-- **批量编辑 / 删除 / 流转 = 逐条独立**，单条失败不影响其他条，返回成功与失败清单。
+- 原有的批量新增（任务/批注/方案/需求/验证/临时任务/字典）**事务包裹**，任一条校验失败整体回滚，全成或全不成。
+- 新增的批量（项目/文件夹/文件/备注/成员/客户/验证分类/版本/评论类）**逐条独立**：单条失败不影响其他条，返回成功与失败清单。
+- 批量编辑 / 删除 / 流转 = 逐条独立。
 
 条目上限 50，超过拆成多次调用。
 
@@ -318,8 +327,8 @@ list_tasks { projectId }             → 任务明细
 **建一条任务 + 说明性批注**
 
 ```
-create_task { projectId, name, parentTaskId?, priority? }
-create_annotation { projectId, taskId, content, kind: "note" }
+create_tasks { projectId, tasks: [{ name, parentTaskId?, priority? }] }
+create_annotations { projectId, taskId, items: [{ content, kind: "note" }] }
 ```
 
 **跑一轮 Agent 验证**

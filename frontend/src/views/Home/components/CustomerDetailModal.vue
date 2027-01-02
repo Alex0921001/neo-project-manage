@@ -58,11 +58,12 @@
           @count-change="onNoteCountChange"
         />
         <CustomerProjectsPanel
-          v-else
+          v-else-if="tab === 'projects'"
           :customer="display"
           @open-project="onOpenProject"
           @count-change="onProjectCountChange"
         />
+        <CustomerCodePanel v-else :repos="codeRepos" @go-code="onGoCode" />
       </div>
     </div>
   </FloatPanel>
@@ -72,43 +73,53 @@
 import { ref, computed, watch } from "vue";
 import FloatPanel from "../../../components/FloatPanel.vue";
 import { getCustomer } from "../../../api/modules/customer.js";
+import { listCustomerCodeRepos } from "../../../api/modules/code.js";
 import CustomerFilesPanel from "./CustomerFilesPanel.vue";
 import CustomerNotesPanel from "./CustomerNotesPanel.vue";
 import CustomerProjectsPanel from "./CustomerProjectsPanel.vue";
+import CustomerCodePanel from "./CustomerCodePanel.vue";
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   // 允许只传 { id, name } 等基础字段，弹窗打开后会补全统计与创建时间
   customer: { type: Object, default: null },
-  // 打开时定位的 tab：files / notes / projects
+  // 打开时定位的 tab：files / notes / projects / code
   initialTab: { type: String, default: "files" },
 });
-const emit = defineEmits(["update:modelValue", "open-project", "count-change"]);
+const emit = defineEmits(["update:modelValue", "open-project", "count-change", "go-code"]);
 
 const tab = ref("files");
 // 详情：打开时先用传入值占位，再拉取完整信息（含统计计数）
 const detail = ref({});
 const display = computed(() => ({ ...(props.customer || {}), ...detail.value }));
+// 「代码仓库」页签数据：关联仓库列表（点击跳转代码管理）
+const codeRepos = ref([]);
 
 const tabs = computed(() => [
   { key: "files", label: "文件", count: display.value.fileCount ?? 0 },
   { key: "notes", label: "备注", count: display.value.noteCount ?? 0 },
   { key: "projects", label: "项目", count: display.value.projectCount ?? 0 },
+  { key: "code", label: "代码仓库", count: codeRepos.value.length },
 ]);
 
 async function reloadDetail() {
   const id = props.customer?.id;
   if (!id) return;
-  const res = await getCustomer(id, { silent: true });
+  const [res, repoRes] = await Promise.all([
+    getCustomer(id, { silent: true }),
+    listCustomerCodeRepos(id, { silent: true }),
+  ]);
   if (res?.ok && res.data) detail.value = res.data;
+  codeRepos.value = repoRes?.ok ? repoRes.data || [] : [];
 }
 
 watch(
   () => props.modelValue,
   (v) => {
     if (!v) return;
-    tab.value = ["files", "notes", "projects"].includes(props.initialTab) ? props.initialTab : "files";
+    tab.value = ["files", "notes", "projects", "code"].includes(props.initialTab) ? props.initialTab : "files";
     detail.value = { ...(props.customer || {}) };
+    codeRepos.value = [];
     reloadDetail();
   }
 );
@@ -130,6 +141,12 @@ function onProjectCountChange(payload) {
 
 function onOpenProject(id) {
   emit("open-project", id);
+  emit("update:modelValue", false);
+}
+
+// 代码仓库页签：点击仓库 → 跳转到代码管理页面并定位
+function onGoCode(repoId) {
+  emit("go-code", repoId);
   emit("update:modelValue", false);
 }
 

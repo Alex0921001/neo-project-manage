@@ -108,6 +108,20 @@
         </div>
       </div>
 
+      <div class="meta-item meta-item-code">
+        <div class="meta-label">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          代码仓库
+        </div>
+        <div class="meta-value meta-code">
+          <template v-if="codeRepoTags.length">
+            <span v-for="r in codeRepoTags" :key="r.id" class="repo-tag" :title="r.path">{{ r.alias }}</span>
+            <span v-if="codeRepoMore > 0" class="team-more" :title="`${codeRepoMore} 个代码仓库`">+{{ codeRepoMore }}</span>
+          </template>
+          <span v-else class="meta-empty">未指定</span>
+        </div>
+      </div>
+
       <div class="meta-item meta-item-progress">
         <div class="meta-label">
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
@@ -239,6 +253,10 @@ const teamMore = computed(() => Math.max(0, (props.project?.members || []).lengt
 // 项目客户（前 3 个 + 溢出计数，点击打开客户明细弹窗）
 const customerTags = computed(() => (props.project?.customers || []).slice(0, 3));
 const customerMore = computed(() => Math.max(0, (props.project?.customers || []).length - 3));
+
+// 代码仓库（只读展示：前 3 个 + 溢出计数）
+const codeRepoTags = computed(() => (props.project?.codeRepos || []).slice(0, 3));
+const codeRepoMore = computed(() => Math.max(0, (props.project?.codeRepos || []).length - 3));
 
 // 进度（统计取自项目详情 stats）
 const progressPercent = computed(() => {
@@ -377,7 +395,7 @@ const progressPercent = computed(() => {
 /* ===== 元数据行 ===== */
 .meta-row {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
   border-top: 1px solid var(--border-light);
   padding-top: 12px;
@@ -445,6 +463,28 @@ const progressPercent = computed(() => {
   color: var(--text-secondary);
 }
 .meta-empty { color: var(--text-tertiary); font-weight: 400; font-style: italic; }
+
+/* 代码仓库（只读标签） */
+.meta-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.repo-tag {
+  max-width: 120px;
+  padding: 1px 8px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* 项目客户 tag（可点击，打开客户明细弹窗） */
 .meta-customers {

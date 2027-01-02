@@ -44,7 +44,9 @@ export function registerCustomersRoutes(app, data, ctx = {}) {
   app.post("/api/customers", async (c) => {
     try {
       const body = await c.req.json();
-      return c.json({ ok: true, data: data.createCustomer(body) });
+      const customer = data.createCustomer(body);
+      if (Array.isArray(body?.codeRepoIds)) data.setCustomerCodeRepos(customer.id, body.codeRepoIds);
+      return c.json({ ok: true, data: customer });
     } catch (e) {
       return c.json({ ok: false, error: e.message }, 400);
     }
@@ -53,7 +55,9 @@ export function registerCustomersRoutes(app, data, ctx = {}) {
   app.put("/api/customers/:customerId", async (c) => {
     try {
       const body = await c.req.json();
-      return c.json({ ok: true, data: data.updateCustomer(c.req.param("customerId"), body) });
+      const customer = data.updateCustomer(c.req.param("customerId"), body);
+      if (Array.isArray(body?.codeRepoIds)) data.setCustomerCodeRepos(c.req.param("customerId"), body.codeRepoIds);
+      return c.json({ ok: true, data: customer });
     } catch (e) {
       return c.json({ ok: false, error: e.message }, 400);
     }

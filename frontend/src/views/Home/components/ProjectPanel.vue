@@ -310,6 +310,7 @@ async function saveProject(d) {
     projectSetId: d.projectSetId,
     members: d.members,
     customerIds: d.customerIds,
+    codeRepoIds: d.codeRepoIds,
   };
   // 复制：以源项目为模板创建新项目，d.copy 为内容勾选
   if (form.mode === "copy" && form.data?.id) {

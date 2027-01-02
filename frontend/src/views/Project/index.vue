@@ -138,10 +138,7 @@
             <el-option label="名称排序" value="name" />
             <el-option label="类型排序" value="type" />
           </el-select>
-          <button v-if="tab === 'plans'" class="header-btn" :disabled="compareCount < 2" :title="compareCount < 2 ? '勾选 2 个方案后对比' : '对比选中的 2 个方案'" @click="planTabRef?.openCompare()">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-            对比选中{{ compareCount > 0 ? `（${compareCount}/2）` : "" }}
-          </button>
+          <!-- 方案对比选中入口已移除（仅保留同一方案不同版本的对比） -->
           <!-- 验证搜索（tab 栏新建按钮左侧，与文件搜索同形态） -->
           <div v-if="tab === 'verification'" class="task-search">
             <svg class="task-search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -217,7 +214,6 @@
           @changed="onTabChanged"
           @ready="onTabReady('plans')"
           @jump-task="onTabCalendarSelectTask"
-          @compare-count="compareCount = $event"
         />
         <!-- 需求 tab -->
         <RequirementTab
@@ -351,7 +347,6 @@ const auditTabRef = ref(null);
 const planTabRef = ref(null);
 const requirementTabRef = ref(null);
 const verificationTabRef = ref(null);
-const compareCount = ref(0);
 
 const currentSetLabel = computed(() => {
   if (!p.value?.projectSetId) return "";

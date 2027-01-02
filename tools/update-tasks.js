@@ -1,7 +1,7 @@
 import { createDataAccess } from "../lib/data.js";
 
 export const name = "update_tasks";
-export const description = "批量更新任务（每项含 id + 可改字段 name/description/assignees/startDate/endDate/priority/done）。逐条独立校验：单条失败不影响其他条，返回成功/失败清单及原因，不做整体回滚。";
+export const description = "批量更新任务（每项含 id + 可改字段 name/description/assignees/startDate/endDate/priority/done/planIds）。逐条独立校验：单条失败不影响其他条，返回成功/失败清单及原因，不做整体回滚。";
 export const parameters = {
   type: "object",
   required: ["projectId", "tasks"],
@@ -22,6 +22,7 @@ export const parameters = {
           endDate: { type: "string", description: "任务结束日期 YYYY-MM-DD，需 >= startDate（传空字符串清空）" },
           priority: { type: "string", enum: ["P0", "P1", "P2", "P3", "P4", "P5"], description: "任务优先级" },
           done: { type: "boolean", description: "是否已完成" },
+          planIds: { type: "array", items: { type: "string" }, description: "关联的方案 ID 列表（传则全量替换；空数组=清空关联；须属于本项目）" },
         },
       },
     },
@@ -41,6 +42,7 @@ export async function execute(input, toolCtx) {
     endDate: t.endDate,
     priority: t.priority,
     done: t.done,
+    planIds: t.planIds,
   })));
   const lines = [`✅ 成功 ${res.success.length} 条，失败 ${res.failed.length} 条`];
   if (res.success.length) {

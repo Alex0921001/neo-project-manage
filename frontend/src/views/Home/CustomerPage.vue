@@ -71,7 +71,7 @@
       v-model:show="formShow"
       :title="formMode === 'create' ? '新建客户' : '编辑客户'"
       :width="520"
-      :height="460"
+      :height="580"
       :form="form"
       :rules="formRules"
       :saving="saving"
@@ -88,14 +88,32 @@
       <el-form-item label="客户行业" prop="industry">
         <el-input v-model="form.industry" placeholder="可选" />
       </el-form-item>
+      <el-form-item label="代码仓库">
+        <el-select
+          v-model="form.codeRepoIds"
+          multiple
+          filterable
+          clearable
+          collapse-tags
+          collapse-tags-tooltip
+          placeholder="选择关联代码仓库（可不选）"
+          style="width: 100%"
+        >
+          <el-option v-for="r in codeRepos" :key="r.id" :label="r.alias" :value="r.id">
+            <span>{{ r.alias }}</span>
+            <span class="repo-opt-path">{{ r.path }}</span>
+          </el-option>
+        </el-select>
+      </el-form-item>
     </FormDialog>
 
-    <!-- 客户明细弹窗（基础信息 + 文件/备注/项目 tab）；行点击与统计标签共用 -->
+    <!-- 客户明细弹窗（基础信息 + 文件/备注/项目/代码仓库 tab）；行点击与统计标签共用 -->
     <CustomerDetailModal
       v-model="detailShow"
       :customer="active"
       :initial-tab="detailTab"
       @open-project="$emit('open-project', $event)"
+      @go-code="(id) => $emit('go-code', id)"
       @count-change="onDetailCountChange"
     />
   </div>
@@ -104,12 +122,13 @@
 <script setup>
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { listCustomers, createCustomer, updateCustomer, deleteCustomer } from "../../api/modules/customer.js";
+import { listCodeRepos, listCustomerCodeRepos } from "../../api/modules/code.js";
 import { toast } from "../../toast.js";
 import { confirmDialog } from "../../utils/confirm.js";
 import FormDialog from "../../components/FormDialog.vue";
 import CustomerDetailModal from "./components/CustomerDetailModal.vue";
 
-const emit = defineEmits(["open-project", "count-change"]);
+const emit = defineEmits(["open-project", "count-change", "go-code"]);
 
 const list = ref([]);
 const keyword = ref("");
@@ -147,7 +166,15 @@ const formShow = ref(false);
 const formMode = ref("create");
 const editId = ref(null);
 const saving = ref(false);
-const form = reactive({ name: "", enName: "", industry: "" });
+const form = reactive({ name: "", enName: "", industry: "", codeRepoIds: [] });
+// 代码仓库选项（供表单多选）
+const codeRepos = ref([]);
+async function loadCodeOptions() {
+  try {
+    const res = await listCodeRepos({ silent: true });
+    if (res?.ok) codeRepos.value = res.data || [];
+  } catch { /* 不阻碍表单可用性 */ }
+}
 const formRules = {
   name: [{ required: true, message: "请填写客户名称", trigger: "blur" }],
 };
@@ -158,16 +185,25 @@ function openCreate() {
   form.name = "";
   form.enName = "";
   form.industry = "";
+  form.codeRepoIds = [];
   formShow.value = true;
+  loadCodeOptions();
 }
 
-function openEdit(c) {
+async function openEdit(c) {
   formMode.value = "edit";
   editId.value = c.id;
   form.name = c.name || "";
   form.enName = c.enName || "";
   form.industry = c.industry || "";
+  form.codeRepoIds = [];
   formShow.value = true;
+  loadCodeOptions();
+  // 已关联的代码仓库（列表接口不带，单独拉）
+  try {
+    const res = await listCustomerCodeRepos(c.id, { silent: true });
+    if (res?.ok) form.codeRepoIds = (res.data || []).map((r) => r.id);
+  } catch { /* 忽略，按无关联处理 */ }
 }
 
 async function saveCustomer() {
@@ -175,7 +211,7 @@ async function saveCustomer() {
   if (!name) return toast("请填写客户名称", "error");
   saving.value = true;
   try {
-    const payload = { name, enName: form.enName.trim(), industry: form.industry.trim() };
+    const payload = { name, enName: form.enName.trim(), industry: form.industry.trim(), codeRepoIds: [...form.codeRepoIds] };
     const res = formMode.value === "create"
       ? await createCustomer(payload, { silent: true })
       : await updateCustomer(editId.value, payload, { silent: true });
@@ -403,4 +439,16 @@ defineExpose({ load });
 }
 .empty-title { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
 .empty-desc { font-size: 12px; }
+
+/* 代码仓库下拉选项：路径靠右弱化 */
+.repo-opt-path {
+  float: right;
+  max-width: 55%;
+  margin-left: 12px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 </style>

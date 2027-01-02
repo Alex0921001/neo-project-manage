@@ -1,7 +1,7 @@
 import { createDataAccess } from "../lib/data.js";
 
 export const name = "create_tasks";
-export const description = "批量生成任务（一次创建多个任务，可指定父任务、成员、起止日期）";
+export const description = "批量生成任务（一次创建多个任务，可指定父任务、成员、起止日期、关联方案）";
 export const parameters = {
   type: "object",
   required: ["projectId", "tasks"],
@@ -9,7 +9,7 @@ export const parameters = {
     projectId: { type: "string", description: "项目 ID" },
     tasks: {
       type: "array",
-      description: "任务列表（最多 50 个），每项含 name（必填）、description / parentTaskId / assignees / startDate / endDate / priority（可选）",
+      description: "任务列表（最多 50 个），每项含 name（必填）、description / parentTaskId / assignees / startDate / endDate / priority / planIds（可选）",
       items: {
         type: "object",
         required: ["name"],
@@ -21,6 +21,7 @@ export const parameters = {
           startDate: { type: "string", description: "任务开始日期 YYYY-MM-DD（非必填）" },
           endDate: { type: "string", description: "任务结束日期 YYYY-MM-DD，需 >= startDate（非必填）" },
           priority: { type: "string", enum: ["P0", "P1", "P2", "P3", "P4", "P5"], description: "任务优先级（默认 P3，P0 最急 → P5 最缓，非必填）" },
+          planIds: { type: "array", items: { type: "string" }, description: "关联的方案 ID 列表（可选，须属于本项目）" },
         },
       },
     },
@@ -42,6 +43,7 @@ export async function execute(input, toolCtx) {
       startDate: t.startDate,
       endDate: t.endDate,
       priority: t.priority,
+      planIds: t.planIds,
     }))
   );
   const lines = created.map((t) => {

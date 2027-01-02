@@ -36,6 +36,7 @@
       v-else-if="tab === 'customer'"
       ref="customerPageRef"
       @open-project="$emit('open-project', $event)"
+      @go-code="openCodeFromCustomer"
     />
 
     <!-- 知识库页 -->
@@ -43,6 +44,9 @@
 
     <!-- 字典管理页 -->
     <DictPage v-else-if="tab === 'dict'" @changed="load" />
+
+    <!-- 代码管理页 -->
+    <CodePage v-else-if="tab === 'code'" :focus-id="codeFocusId" />
 
       <!-- 设置页（数据目录 + 版本信息 + 数据导入导出） -->
       <SettingsPage v-else-if="tab === 'settings'" @changed="load" />
@@ -62,12 +66,13 @@ import AllProjectsPage from "./AllProjectsPage.vue";
 import CustomerPage from "./CustomerPage.vue";
 import KnowledgePage from "./KnowledgePage.vue";
 import DictPage from "./DictPage.vue";
+import CodePage from "./CodePage.vue";
 import SettingsPage from "./SettingsPage.vue";
 
 const emit = defineEmits(["open-project", "go-calendar"]);
 
 // ===== 页签（四页各自独立，切换时整块挂载） =====
-const TABS = ["inbox", "all", "customer", "kb", "dict", "settings"];
+const TABS = ["inbox", "all", "customer", "kb", "dict", "code", "settings"];
 const tab = ref("all");
 const STATE_KEY = "neo-pm-home";
 function saveState(k, v) {
@@ -115,10 +120,19 @@ async function load() {
 
 function switchTab(key) {
   if (!TABS.includes(key) || key === tab.value) return;
+  // 离开代码管理页时清掉定位目标，下次从左侧菜单进入不再重复定位
+  if (key !== "code") codeFocusId.value = "";
   tab.value = key;
   saveState("tab", key);
   // 字典页可能改过项目集，切回时重拉一次项目集列表
   load();
+}
+
+// 客户详情「代码仓库」页签点击 → 跳到代码管理页面并定位该仓库
+const codeFocusId = ref("");
+function openCodeFromCustomer(repoId) {
+  codeFocusId.value = repoId || "";
+  switchTab("code");
 }
 
 function onSetFilter(id) {

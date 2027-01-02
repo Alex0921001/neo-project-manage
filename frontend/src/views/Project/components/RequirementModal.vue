@@ -49,6 +49,9 @@
             >
               <el-option v-for="s in REQUIREMENT_STATUSES" :key="s" :label="s" :value="s" />
             </el-select>
+            <button class="pm-icon-btn" title="刷新" @click="refreshDetail">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            </button>
             <button class="pm-icon-btn" title="版本历史" @click="versionShow = true">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
             </button>
@@ -393,6 +396,13 @@ async function loadDetail() {
     emit("closed-detail");
     emit("close");
   }
+}
+
+/** 刷新：重新拉取详情 + 评论（不关弹窗，不切模式） */
+async function refreshDetail() {
+  if (!currentId.value) return;
+  await loadDetail();
+  commentPanel.value?.load?.();
 }
 
 function init() {

@@ -27,6 +27,7 @@ import { registerMessagesRoutes } from "./modules/messages.js";
 import { registerSearchRoutes } from "./modules/search.js";
 import { registerSettingsRoutes } from "./modules/settings.js";
 import { registerCustomersRoutes } from "./modules/customers.js";
+import { registerCodeRoutes } from "./modules/code.js";
 import { registerKnowledgeRoutes } from "./modules/knowledge.js";
 
 const __dirname_ui = path.dirname(fileURLToPath(import.meta.url));
@@ -183,6 +184,8 @@ export default function registerPluginUiRoutes(app, ctx) {
   registerSettingsRoutes(app, data);
   // 客户管理（客户 CRUD / 文件登记 / 备注 / 项目关联）
   registerCustomersRoutes(app, data, ctx);
+  // 代码管理（代码仓库登记 / 命令执行 / git / 项目·客户关联）
+  registerCodeRoutes(app, data);
   // 知识库（根目录配置 / 列目录 / 预览读取 / 原始流 / 新建知识点）
   registerKnowledgeRoutes(app, ctx);
 

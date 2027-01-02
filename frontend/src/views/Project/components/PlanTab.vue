@@ -6,7 +6,7 @@
         <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 13l2 2 4-4"/></svg>
       </div>
       <p class="plans-empty-title">还没有方案</p>
-      <p class="plans-empty-sub">记录方案选型，对比后一键转任务</p>
+      <p class="plans-empty-sub">记录方案选型，选好后一键转任务</p>
       <button class="plans-add plans-add-large" @click="openCreate">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         <span>添加第一个方案</span>
@@ -17,18 +17,9 @@
         v-for="pl in plans"
         :key="pl.id"
         class="plan-row"
-        :class="{ 'plan-row-selected': selectedMap.has(pl.id) }"
         @click="openDetail(pl)"
         @contextmenu.prevent="openCtx($event, pl)"
       >
-        <span
-          class="plan-row-check"
-          :class="{ checked: selectedMap.has(pl.id), disabled: selectedCount >= 2 && !selectedMap.has(pl.id) }"
-          :title="selectedCount >= 2 && !selectedMap.has(pl.id) ? '对比最多选 2 个' : '勾选用于对比'"
-          @click.stop="toggleSelect(pl)"
-        >
-          <svg v-if="selectedMap.has(pl.id)" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-        </span>
         <span class="plan-row-title" :title="pl.title" v-html="highlight(pl.title, searchQuery)"></span>
         <span v-if="pl.taskName" class="plan-row-task" @click.stop="jumpTask(pl.taskId)">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
@@ -72,7 +63,6 @@
       @prev="onNavigate(-1)"
       @next="onNavigate(1)"
     />
-    <PlanCompareModal v-model:show="compareShow" :plans="comparePlans" />
   </div>
 </template>
 
@@ -83,7 +73,6 @@ import { toast } from "../../../toast.js";
 import { planStatusKey } from "../../../utils/planStatus.js";
 import { highlight } from "../../../utils/highlight.js";
 import PlanModal from "./PlanModal.vue";
-import PlanCompareModal from "./PlanCompareModal.vue";
 import { confirmDialog } from "../../../utils/confirm.js";
 
 const props = defineProps({
@@ -107,10 +96,7 @@ function onCloneFromDetail(p) {
   });
 }
 
-// 跨页勾选：id → 方案对象（分页翻页不清空，对比弹窗用完整数据）
-const selectedMap = ref(new Map());
 const modal = ref({ show: false, planId: null, mode: "read", clonePlan: null });
-const compareShow = ref(false);
 // 记录当前编辑是否来自详情（详情内点编辑=true；列表右键编辑/新建=false）
 // 编辑保存/取消后据此决定「回落详情」还是「关弹窗刷新列表」
 const editingFromDetail = ref(false);
@@ -210,10 +196,6 @@ async function ctxConvert() {
 onMounted(() => window.addEventListener("click", closeCtx));
 onBeforeUnmount(() => window.removeEventListener("click", closeCtx));
 
-const selectedCount = computed(() => selectedMap.value.size);
-// 对比数据：从跨页 Map 取完整方案（不依赖当前页）
-const comparePlans = computed(() => [...selectedMap.value.values()].slice(0, 2));
-
 let loadSeq = 0; // 列表加载竞态防护：仅最新一次请求的响应可写入
 async function load(keyword = props.searchQuery, status = props.statusQuery, sort = props.sortQuery) {
   if (!props.projectId) return;
@@ -229,12 +211,6 @@ async function load(keyword = props.searchQuery, status = props.statusQuery, sor
     if (seq !== loadSeq) return; // 过期响应丢弃
     if (res?.ok) {
       plans.value = res.data.items || [];
-      // 同步勾选方案的实时数据（对比弹窗用）
-      const m = new Map(selectedMap.value);
-      for (const pl of plans.value) {
-        if (m.has(pl.id)) m.set(pl.id, { ...m.get(pl.id), ...pl });
-      }
-      selectedMap.value = m;
       emit("ready");
     } else {
       toast(res?.error || "加载方案失败", "error");
@@ -248,18 +224,6 @@ async function load(keyword = props.searchQuery, status = props.statusQuery, sor
 watch(() => props.searchQuery, () => { closeModal(); load(); });
 watch(() => props.statusQuery, () => { closeModal(); load(); });
 watch(() => props.sortQuery, () => { closeModal(); load(); });
-
-function toggleSelect(pl) {
-  const m = new Map(selectedMap.value);
-  if (m.has(pl.id)) {
-    m.delete(pl.id);
-  } else {
-    // 已选满 2 个：其余 checkbox 置灰，点击静默忽略
-    if (m.size >= 2) return;
-    m.set(pl.id, pl);
-  }
-  selectedMap.value = m;
-}
 
 function openDetail(pl, globalIdx) {
   modal.value = { show: true, planId: pl.id, mode: "read" };
@@ -288,11 +252,6 @@ function openDetailById(planId) {
     editingFromDetail.value = false;
   }
 }
-function openCompare() {
-  if (selectedCount.value < 2) return toast("请先勾选 2 个方案", "error");
-  compareShow.value = true;
-}
-
 // ===== 详情快速切换（上一条 / 下一条，跨页补拉） =====
 const detailGlobalIndex = ref(0); // 当前详情项在筛选结果全局序列的索引
 const pendingDelta = ref(0); // 编辑态放弃切换时暂存方向
@@ -322,8 +281,6 @@ async function doNavigate(delta) {
   openDetail(item, target);
 }
 
-// 勾选数上报父级（右上角「对比选中」按钮联动 disabled / 计数）
-watch(selectedMap, () => emit("compare-count", selectedCount.value));
 function jumpTask(taskId) {
   emit("jump-task", taskId);
 }
@@ -380,7 +337,7 @@ function reopenDetail(planId) {
   });
 }
 
-defineExpose({ openCreate, load, openCompare, openDetailById });
+defineExpose({ openCreate, load, openDetailById });
 
 watch(() => props.projectId, () => { closeModal(); load(); }, { immediate: true });
 </script>
@@ -549,29 +506,6 @@ watch(() => props.projectId, () => { closeModal(); load(); }, { immediate: true 
 }
 .plan-row:hover {
   background: var(--bg-hover);
-}
-.plan-row-selected {
-  background: var(--accent-warm-subtle);
-}
-.plan-row-check {
-  width: 16px;
-  height: 16px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: #fff;
-  background: transparent;
-}
-.plan-row-check.disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-.plan-row-check.checked {
-  background: var(--accent-warm);
-  border-color: var(--accent-warm);
 }
 .plan-row-title {
   flex: 1;

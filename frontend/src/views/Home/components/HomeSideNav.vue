@@ -51,7 +51,7 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { Memo, Folder, User, Reading, Collection, Setting, Search, Fold, Expand } from "@element-plus/icons-vue";
+import { Memo, Folder, User, Reading, Collection, Setting, Search, Fold, Expand, Cpu } from "@element-plus/icons-vue";
 import SearchPanel from "../../../components/SearchPanel.vue";
 
 defineProps({
@@ -68,6 +68,7 @@ const tabItems = computed(() => [
   { key: "customer", label: "客户管理", tip: "客户管理", icon: User },
   { key: "kb", label: "知识库", tip: "知识库", icon: Reading },
   { key: "dict", label: "字典管理", tip: "字典管理", icon: Collection },
+  { key: "code", label: "代码管理", tip: "代码管理", icon: Cpu },
   { key: "settings", label: "设置", tip: "设置", icon: Setting },
 ]);
 

@@ -26,7 +26,9 @@ export function registerProjectsRoutes(app, data) {
       // 关联客户随详情一并返回：表单编辑时需要回显已选客户，
       // 只给 customerIds 供多选绑定，customers 给展示用
       const customers = data.listProjectCustomers(project.id);
-      return c.json({ ok: true, data: { ...project, customers, customerIds: customers.map((x) => x.id) } });
+      // 关联代码仓库：同客户，只给 codeRepoIds 供多选绑定，codeRepos 给展示用
+      const codeRepos = data.listProjectCodeRepos(project.id);
+      return c.json({ ok: true, data: { ...project, customers, customerIds: customers.map((x) => x.id), codeRepos, codeRepoIds: codeRepos.map((x) => x.id) } });
     } catch (e) {
       // 短前缀多候选等解析错误：400 带候选提示
       return c.json({ ok: false, error: e.message }, 400);
@@ -121,6 +123,8 @@ export function registerProjectsRoutes(app, data) {
       const project = data.createProject(body);
       // 客户关联：body.customerIds 为数组时一并写入（前端表单一次提交完成）
       if (Array.isArray(body.customerIds)) data.setProjectCustomers(project.id, body.customerIds);
+      // 代码仓库关联：同样随表单一次提交
+      if (Array.isArray(body.codeRepoIds)) data.setProjectCodeRepos(project.id, body.codeRepoIds);
       return c.json({ ok: true, data: project });
     } catch (e) {
       return c.json({ ok: false, error: e.message }, 400);
@@ -134,6 +138,7 @@ export function registerProjectsRoutes(app, data) {
       if (!project) return c.json({ ok: false, error: "项目不存在" }, 404);
       // 只改传了的；不传保持原有关联
       if (Array.isArray(body.customerIds)) data.setProjectCustomers(c.req.param("id"), body.customerIds);
+      if (Array.isArray(body.codeRepoIds)) data.setProjectCodeRepos(c.req.param("id"), body.codeRepoIds);
       return c.json({ ok: true, data: project });
     } catch (e) {
       return c.json({ ok: false, error: e.message }, 400);
@@ -154,6 +159,10 @@ export function registerProjectsRoutes(app, data) {
     const body = await c.req.json();
     try {
       const result = data.copyProject(c.req.param("id"), body);
+      // 复制时选中的代码仓库关联跟着新项目一起写入
+      if (Array.isArray(body?.codeRepoIds) && result?.project?.id) {
+        data.setProjectCodeRepos(result.project.id, body.codeRepoIds);
+      }
       return c.json({ ok: true, data: result });
     } catch (e) {
       return c.json({ ok: false, error: e.message }, 400);

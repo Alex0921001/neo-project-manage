@@ -37,10 +37,13 @@
             >
               <el-option v-for="s in PLAN_STATUS_OPTIONS" :key="s" :label="s" :value="s" />
             </el-select>
-            <!-- 克隆：无权限控制，复制当前方案到新建编辑弹窗（保存即新建） -->
+            <button class="pm-icon-btn" title="刷新" @click="refreshDetail">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            </button>
             <button class="pm-icon-btn" title="版本历史（每次保存自动存版）" @click="versionShow = true">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/></svg>
             </button>
+            <!-- 克隆：无权限控制，复制当前方案到新建编辑弹窗（保存即新建） -->
             <button class="pm-icon-btn" title="克隆方案（复制到新建编辑弹窗）" @click="startClone">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
             </button>
@@ -461,6 +464,13 @@ async function loadDetail() {
     emit("closed-detail");
     emit("close");
   }
+}
+
+/** 刷新：重新拉取详情 + 评论（不关弹窗，不切模式） */
+async function refreshDetail() {
+  if (!props.planId) return;
+  await loadDetail();
+  commentPanel.value?.load?.();
 }
 
 // 进入编辑：预填当前值

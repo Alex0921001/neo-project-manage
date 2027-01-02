@@ -1,7 +1,7 @@
 import { createDataAccess } from "../lib/data.js";
 
-export const name = "quick_task_archive";
-export const description = "归档临时任务：单条（传 id）、批量（传 ids）或归档全部已完成/已转化（传 all=true）";
+export const name = "archive_quick_tasks";
+export const description = "批量归档临时任务：传 ids 批量归档、传 all=true 归档全部已完成/已转化，传 id 单条归档（三选一）";
 export const parameters = {
   type: "object",
   properties: {

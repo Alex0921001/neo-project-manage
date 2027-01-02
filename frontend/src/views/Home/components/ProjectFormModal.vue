@@ -3,7 +3,7 @@
     :show="show"
     :title="isCopy ? '复制项目' : (isEdit ? '编辑项目' : '新建项目')"
     :width="800"
-    :height="isCopy ? 720 : 620"
+    :height="isCopy ? 780 : 700"
     :form="form"
     :rules="rules"
     :saving="saving"
@@ -57,6 +57,25 @@
       </el-form-item>
     </div>
 
+    <!-- 代码仓库：多选，可筛选可清空，非必填 -->
+    <el-form-item label="代码仓库">
+      <el-select
+        v-model="form.codeRepoIds"
+        multiple
+        filterable
+        clearable
+        collapse-tags
+        collapse-tags-tooltip
+        placeholder="选择关联代码仓库（可不选）"
+        style="width: 100%"
+      >
+        <el-option v-for="r in codeRepos" :key="r.id" :label="r.alias" :value="r.id">
+          <span class="cust-opt-name">{{ r.alias }}</span>
+          <span class="cust-opt-en">{{ r.path }}</span>
+        </el-option>
+      </el-select>
+    </el-form-item>
+
     <!-- 第三行：计划周期 + 成员 -->
     <div class="form-row">
       <el-form-item label="计划周期">
@@ -105,6 +124,7 @@ import { normalizeRichText, richTextToPlainKeepBreaks } from "../../../utils/tex
 import MemberSelect from "../../../components/MemberSelect.vue";
 import FormDialog from "../../../components/FormDialog.vue";
 import { listCustomers, listProjectCustomers } from "../../../api/modules/customer.js";
+import { listCodeRepos, listProjectCodeRepos } from "../../../api/modules/code.js";
 
 const props = defineProps({
   show: Boolean,
@@ -145,8 +165,27 @@ const COPY_ITEMS = [
 const saving = ref(false);
 const form = reactive({
   id: "", name: "", description: "", planStart: "", planEnd: "",
-  status: "待开始", projectSetId: "", members: [], customerIds: [],
+  status: "待开始", projectSetId: "", members: [], customerIds: [], codeRepoIds: [],
 });
+
+// 代码仓库下拉数据
+const codeRepos = ref([]);
+async function loadCodeRepos() {
+  try {
+    const res = await listCodeRepos({ silent: true });
+    if (res?.ok) codeRepos.value = res.data || [];
+  } catch { /* 不阻碍表单可用性 */ }
+}
+
+/** 编辑/复制时预填已关联代码仓库：详情带 codeRepoIds 直接用；列表数据没有时再回退拉取 */
+async function prefillCodeRepos(projectId, knownIds) {
+  if (Array.isArray(knownIds)) { form.codeRepoIds = [...knownIds]; return; }
+  if (!projectId) { form.codeRepoIds = []; return; }
+  try {
+    const res = await listProjectCodeRepos(projectId, { silent: true });
+    form.codeRepoIds = res?.ok ? (res.data || []).map((r) => r.id) : [];
+  } catch { form.codeRepoIds = []; }
+}
 
 // 客户下拉数据：弹窗打开时拉取（全量，数量不大）
 const customers = ref([]);
@@ -206,6 +245,8 @@ watch(() => props.show, (v) => {
       // 编辑：优先用详情回传的 customerIds（后端 getProject 已带上）
       form.customerIds = [];
       prefillCustomers(d.id, d.customerIds);
+      form.codeRepoIds = [];
+      prefillCodeRepos(d.id, d.codeRepoIds);
     } else if (isCopy.value && props.data) {
       // 复制：所有字段预填源项目，名称追加「副本」，状态回到待开始
       const d = props.data;
@@ -223,6 +264,8 @@ watch(() => props.show, (v) => {
       // 复制：拷贝源项目的客户关联
       form.customerIds = [];
       prefillCustomers(d.id, d.customerIds);
+      form.codeRepoIds = [];
+      prefillCodeRepos(d.id, d.codeRepoIds);
       copyOptions.tasks = true;
       copyOptions.requirements = true;
       copyOptions.plans = true;
@@ -240,9 +283,11 @@ watch(() => props.show, (v) => {
       form.projectSetId = props.defaultSetId;
       form.members = [];
       form.customerIds = [];
+      form.codeRepoIds = [];
     }
     // 打开即刷新客户选项（新增客户后重开弹窗能看到）
     loadCustomers();
+    loadCodeRepos();
   }
 });
 
@@ -260,6 +305,7 @@ async function submit() {
       projectSetId: form.projectSetId,
       members: [...new Set(form.members.map((m) => String(m).trim()).filter(Boolean))],
       customerIds: [...form.customerIds],
+      codeRepoIds: [...form.codeRepoIds],
     };
     if (isCopy.value) payload.copy = { ...copyOptions };
     emit("save", payload);
