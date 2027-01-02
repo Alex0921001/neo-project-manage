@@ -115,7 +115,14 @@
         </div>
         <div class="meta-value meta-code">
           <template v-if="codeRepoTags.length">
-            <span v-for="r in codeRepoTags" :key="r.id" class="repo-tag" :title="r.path">{{ r.alias }}</span>
+            <button
+              v-for="r in codeRepoTags"
+              :key="r.id"
+              type="button"
+              class="repo-tag"
+              :title="`到代码管理查看「${r.alias}」（${r.path}）`"
+              @click="$emit('open-code', r.id)"
+            >{{ r.alias }}</button>
             <span v-if="codeRepoMore > 0" class="team-more" :title="`${codeRepoMore} 个代码仓库`">+{{ codeRepoMore }}</span>
           </template>
           <span v-else class="meta-empty">未指定</span>
@@ -148,7 +155,7 @@ const props = defineProps({
   project: Object,
   setLabel: { type: String, default: "" },
 });
-const emit = defineEmits(["edit", "back", "delete", "change-status", "archive", "unarchive", "search", "open-customer", "graph"]);
+const emit = defineEmits(["edit", "back", "delete", "change-status", "archive", "unarchive", "search", "open-customer", "graph", "open-code"]);
 
 // ===== 描述（纯文本展示） =====
 const descText = computed(() => richTextToPlain(props.project?.description || ""));
@@ -481,9 +488,16 @@ const progressPercent = computed(() => {
   font-size: 11px;
   font-weight: 500;
   line-height: 1.7;
+  font-family: inherit;
+  cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: all var(--duration-fast) var(--ease-out);
+}
+.repo-tag:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 /* 项目客户 tag（可点击，打开客户明细弹窗） */

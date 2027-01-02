@@ -13,6 +13,7 @@
       :project-id="projectId"
       @back="goBack"
       @open-project="openProject"
+      @open-code="openCode"
     />
 
     <div id="toast-container"></div>
@@ -98,6 +99,16 @@ function openTaskFromCalendar({ projectId: pid, taskId }) {
 function goBack() {
   // 详情页返回按钮固定回项目列表页（Home），不再回上一次路由
   goHome();
+}
+
+// 项目详情「代码仓库」点击 → 回到首页的代码管理页并定位该仓库
+function openCode(repoId) {
+  view.value = "home";
+  projectId.value = null;
+  historyStack.value = [];
+  saveState();
+  loadAllProjects();
+  nextTick(() => homeRef.value?.openCode?.(repoId));
 }
 
 // ===== Persistence =====

@@ -47,6 +47,9 @@
               <button class="stat-chip" :class="{ zero: !c.projectCount }" title="查看项目" @click.stop="openDetail(c, 'projects')">
                 项目 <b>{{ c.projectCount }}</b>
               </button>
+              <button class="stat-chip" :class="{ zero: !c.codeCount }" title="查看代码仓库" @click.stop="openDetail(c, 'code')">
+                代码仓库 <b>{{ c.codeCount ?? 0 }}</b>
+              </button>
             </td>
             <td class="col-ops">
               <button class="op-btn" title="编辑" @click.stop="openEdit(c)">
@@ -254,6 +257,14 @@ function openDetail(c, tab = "files") {
   detailShow.value = true;
 }
 
+/** 外部跳转（代码管理详情里的关联客户 chip）：重新拉列表后打开该客户明细 */
+async function openDetailById(customerId, tab = "code") {
+  if (!customerId) return;
+  await load();
+  const c = list.value.find((x) => x.id === customerId);
+  if (c) openDetail(c, tab);
+}
+
 // 明细弹窗内文件/备注/项目数变化后回写表格对应行
 function onDetailCountChange({ customerId, field, count }) {
   const target = list.value.find((x) => x.id === customerId);
@@ -264,7 +275,7 @@ watch(keyword, () => { /* computed 已响应，保留占位便于后续加节流
 
 onMounted(load);
 
-defineExpose({ load });
+defineExpose({ load, openDetailById });
 </script>
 
 <style scoped>

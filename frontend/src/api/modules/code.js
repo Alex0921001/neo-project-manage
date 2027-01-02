@@ -54,6 +54,26 @@ export function commitCodeRepo(repoId, message, opts = {}) {
   return http.post(`api/code/repos/${repoId}/git/commit`, { message }, opts);
 }
 
+/** 拉取：git pull */
+export function pullCodeRepo(repoId, opts = {}) {
+  return http.post(`api/code/repos/${repoId}/git/pull`, {}, opts);
+}
+
+/** 推送：git push */
+export function pushCodeRepo(repoId, opts = {}) {
+  return http.post(`api/code/repos/${repoId}/git/push`, {}, opts);
+}
+
+/** 分支列表：{ current, branches } */
+export function getCodeGitBranches(repoId, opts = {}) {
+  return http.get(`api/code/repos/${repoId}/git/branches`, opts);
+}
+
+/** 切换分支（有未提交文件时后端阻断） */
+export function switchCodeBranch(repoId, branch, opts = {}) {
+  return http.post(`api/code/repos/${repoId}/git/checkout`, { branch }, opts);
+}
+
 // ===== 项目 / 客户 关联 =====
 
 export function listProjectCodeRepos(projectId, opts = {}) {
@@ -75,4 +95,9 @@ export function setCustomerCodeRepos(customerId, codeRepoIds, opts = {}) {
 // ===== 打开文件夹（宿主能力，dir=1 直接打开目录） =====
 export function openCodeFolder(path, opts = {}) {
   return http.get("api/open-folder", { params: { path, dir: "1" }, silent: true, ...opts });
+}
+
+// ===== 使用 VS Code 打开仓库目录 =====
+export function openCodeInVscode(repoId, opts = {}) {
+  return http.post(`api/code/repos/${repoId}/open-vscode`, {}, opts);
 }

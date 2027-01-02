@@ -46,6 +46,15 @@ export function registerCodeRoutes(app, data) {
     }
   });
 
+  /** 使用 VS Code 打开仓库目录 */
+  app.post("/api/code/repos/:id/open-vscode", async (c) => {
+    try {
+      return c.json({ ok: true, data: await data.openCodeInVscode(c.req.param("id")) });
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
+
   // ===== 仓库命令 =====
 
   app.get("/api/code/repos/:id/commands", (c) => {
@@ -108,6 +117,43 @@ export function registerCodeRoutes(app, data) {
     try {
       const body = await c.req.json();
       return c.json({ ok: true, data: await data.commitCodeRepo(c.req.param("id"), body?.message) });
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
+
+  /** 拉取（git pull） */
+  app.post("/api/code/repos/:id/git/pull", async (c) => {
+    try {
+      return c.json({ ok: true, data: await data.gitPullRepo(c.req.param("id")) });
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
+
+  /** 推送（git push） */
+  app.post("/api/code/repos/:id/git/push", async (c) => {
+    try {
+      return c.json({ ok: true, data: await data.gitPushRepo(c.req.param("id")) });
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
+
+  /** 分支列表（切换分支下拉用） */
+  app.get("/api/code/repos/:id/git/branches", async (c) => {
+    try {
+      return c.json({ ok: true, data: await data.getCodeGitBranches(c.req.param("id")) });
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
+
+  /** 切换分支：body { branch }；有未提交文件时阻断 */
+  app.post("/api/code/repos/:id/git/checkout", async (c) => {
+    try {
+      const body = await c.req.json();
+      return c.json({ ok: true, data: await data.switchCodeBranch(c.req.param("id"), body?.branch) });
     } catch (e) {
       return fail(c, e);
     }

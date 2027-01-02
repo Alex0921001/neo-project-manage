@@ -46,7 +46,12 @@
     <DictPage v-else-if="tab === 'dict'" @changed="load" />
 
     <!-- 代码管理页 -->
-    <CodePage v-else-if="tab === 'code'" :focus-id="codeFocusId" />
+    <CodePage
+      v-else-if="tab === 'code'"
+      :focus-id="codeFocusId"
+      @open-project="$emit('open-project', $event)"
+      @open-customer="openCustomerFromCode"
+    />
 
       <!-- 设置页（数据目录 + 版本信息 + 数据导入导出） -->
       <SettingsPage v-else-if="tab === 'settings'" @changed="load" />
@@ -135,6 +140,24 @@ function openCodeFromCustomer(repoId) {
   switchTab("code");
 }
 
+// 外部（项目详情「代码仓库」标签点击）→ 打开代码管理页并定位仓库
+function openCode(repoId) {
+  codeFocusId.value = repoId || "";
+  if (tab.value !== "code") {
+    tab.value = "code";
+    saveState("tab", "code");
+    load();
+  }
+}
+
+// 代码管理详情列点击「关联客户」→ 切到客户管理并打开该客户明细
+async function openCustomerFromCode(customerId) {
+  if (!customerId) return;
+  switchTab("customer");
+  await nextTick();
+  await customerPageRef.value?.openDetailById?.(customerId);
+}
+
 function onSetFilter(id) {
   setFilterId.value = id || null;
   saveState("setFilterId", setFilterId.value);
@@ -187,7 +210,7 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => wrapObs?.disconnect());
 
-defineExpose({ refresh, customerPageRef });
+defineExpose({ refresh, customerPageRef, openCode });
 </script>
 
 <style scoped>

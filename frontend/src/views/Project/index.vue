@@ -17,7 +17,7 @@
 
     <!-- 主区：详情卡（单列，无日历） -->
     <div class="detail-main">
-      <ProjectMeta :project="p" :set-label="currentSetLabel" @edit="showEditModal = true" @back="$emit('back')" @delete="onDeleteProject" @change-status="changeStatus" @archive="onArchiveProject" @unarchive="onUnarchiveProject" @search="searchShow = true" @open-customer="openCustomerDetail" @graph="graphShow = true" />
+      <ProjectMeta :project="p" :set-label="currentSetLabel" @edit="showEditModal = true" @back="$emit('back')" @delete="onDeleteProject" @change-status="changeStatus" @archive="onArchiveProject" @unarchive="onUnarchiveProject" @search="searchShow = true" @open-customer="openCustomerDetail" @graph="graphShow = true" @open-code="$emit('open-code', $event)" />
     </div>
 
     <!-- 项目概览已移除（V3.5.0）：ProjectOverview 组件源码保留，不再渲染 -->
@@ -318,7 +318,7 @@ import { readTabConfig, saveTabConfig, getVisibleTabs, tabLabel, tabSvg, TAB_CON
 const ProjectGraphPreview = defineAsyncComponent(() => import("./components/ProjectGraphPreview.vue"));
 
 const props = defineProps({ projectId: String });
-const emit = defineEmits(["back", "open-project"]);
+const emit = defineEmits(["back", "open-project", "open-code"]);
 
 // 项目客户明细弹窗
 const customerDetailShow = ref(false);

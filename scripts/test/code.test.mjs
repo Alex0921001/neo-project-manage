@@ -162,6 +162,101 @@ test("命令执行：cmd 与 powershell 各跑一条 echo", { skip: process.plat
   }
 });
 
+test("Git：推送与拉取（本地裸仓库作远程）", { skip: process.platform !== "win32" || !hasGit() }, async () => {
+  const dataDir = mkTmp("neopm-code-gitpush-");
+  const workDir = mkTmp("neopm-code-gitwork-");
+  const remoteDir = mkTmp("neopm-code-gitremote-");
+  const otherDir = path.join(mkTmp("neopm-code-gitother-"), "clone");
+  const A = createDataAccess(dataDir);
+  try {
+    const work = gitRunner(workDir);
+    // 裸仓库作远程
+    execFileSync("git", ["init", "--bare", remoteDir], { stdio: "ignore" });
+    work(["init"]);
+    work(["config", "user.email", "test@example.com"]);
+    work(["config", "user.name", "tester"]);
+    fs.writeFileSync(path.join(workDir, "a.txt"), "1\n");
+    work(["add", "-A"]);
+    work(["commit", "-m", "init"]);
+    work(["remote", "add", "origin", remoteDir]);
+    work(["push", "-u", "origin", "HEAD"]);
+
+    const { created } = A.createCodeRepos([{ path: workDir }]);
+    const repo = created[0];
+
+    // 提交后推送：远程提交数 +1
+    fs.writeFileSync(path.join(workDir, "b.txt"), "2\n");
+    await A.commitCodeRepo(repo.id, "second commit");
+    const pushRes = await A.gitPushRepo(repo.id);
+    assert.ok(typeof pushRes.output === "string");
+    const remoteCount = Number(execFileSync("git", ["-C", remoteDir, "rev-list", "--count", "HEAD"], { encoding: "utf8" }).trim());
+    assert.equal(remoteCount, 2, "推送后远程应有 2 个提交");
+
+    // 另一份克隆往远程推新提交，工作仓库拉取后能看到
+    execFileSync("git", ["clone", remoteDir, otherDir], { stdio: "ignore" });
+    const other = gitRunner(otherDir);
+    other(["config", "user.email", "test@example.com"]);
+    other(["config", "user.name", "other"]);
+    fs.writeFileSync(path.join(otherDir, "c.txt"), "3\n");
+    other(["add", "-A"]);
+    other(["commit", "-m", "third from other"]);
+    other(["push"]);
+
+    const pullRes = await A.gitPullRepo(repo.id);
+    assert.ok(typeof pullRes.output === "string");
+    const g = await A.getCodeGitLog(repo.id);
+    assert.equal(g.commits[0].subject, "third from other", "拉取后最新提交来自远程");
+  } finally {
+    A.close();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+    fs.rmSync(workDir, { recursive: true, force: true });
+    fs.rmSync(remoteDir, { recursive: true, force: true });
+    fs.rmSync(path.dirname(otherDir), { recursive: true, force: true });
+  }
+});
+
+test("Git：分支列表与切换（有未提交文件时阻断）", { skip: process.platform !== "win32" || !hasGit() }, async () => {
+  const dataDir = mkTmp("neopm-code-branch-");
+  const dirA = mkTmp("neopm-code-branch-dir-");
+  const A = createDataAccess(dataDir);
+  try {
+    const run = gitRunner(dirA);
+    run(["init"]);
+    run(["config", "user.email", "test@example.com"]);
+    run(["config", "user.name", "tester"]);
+    fs.writeFileSync(path.join(dirA, "a.txt"), "1\n");
+    run(["add", "-A"]);
+    run(["commit", "-m", "init"]);
+    const mainBranch = execFileSync("git", ["-C", dirA, "branch", "--show-current"], { encoding: "utf8" }).trim();
+    run(["branch", "feature-a"]);
+
+    const { created } = A.createCodeRepos([{ path: dirA }]);
+    const repo = created[0];
+
+    const b1 = await A.getCodeGitBranches(repo.id);
+    assert.equal(b1.current, mainBranch);
+    assert.ok(b1.branches.includes("feature-a") && b1.branches.includes(mainBranch));
+
+    // 有未提交文件（未跟踪） → 阻断切换
+    fs.writeFileSync(path.join(dirA, "dirty.txt"), "x\n");
+    await assert.rejects(() => A.switchCodeBranch(repo.id, "feature-a"), /未提交/);
+    assert.equal((await A.getCodeGitBranches(repo.id)).current, mainBranch, "阻断后仍在原分支");
+
+    // 清理未提交文件 → 切换成功
+    fs.rmSync(path.join(dirA, "dirty.txt"), { force: true });
+    const sw = await A.switchCodeBranch(repo.id, "feature-a");
+    assert.equal(sw.branch, "feature-a");
+    assert.equal((await A.getCodeGitBranches(repo.id)).current, "feature-a");
+
+    // 不存在的分支
+    await assert.rejects(() => A.switchCodeBranch(repo.id, "no-such-branch"), /不存在/);
+  } finally {
+    A.close();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+    fs.rmSync(dirA, { recursive: true, force: true });
+  }
+});
+
 test("Git：提交树读取与提交（有改动成功 / 无改动报错）", { skip: process.platform !== "win32" || !hasGit() }, async () => {
   const dataDir = mkTmp("neopm-code-git-");
   const dirA = mkTmp("neopm-code-git-dir-");

@@ -1,5 +1,5 @@
 <template>
-  <!-- 代码仓库详情列：点击卡片后右侧展示（全部字段 + 命令 + Git） -->
+  <!-- 代码仓库详情列：点击卡片后右侧展示（全部字段 + 命令） -->
   <aside class="crd">
     <div class="crd-head">
       <div class="crd-title" :title="repo.alias">{{ repo.alias }}</div>
@@ -25,7 +25,14 @@
           <span class="crd-k">关联项目</span>
           <span class="crd-v">
             <template v-if="repo.projects?.length">
-              <span v-for="p in repo.projects" :key="p.id" class="crd-chip">{{ p.name }}</span>
+              <button
+                v-for="p in repo.projects"
+                :key="p.id"
+                type="button"
+                class="crd-chip crd-chip-link"
+                :title="`查看项目「${p.name}」`"
+                @click="$emit('open-project', p.id)"
+              >{{ p.name }}</button>
             </template>
             <span v-else class="crd-dash">—</span>
           </span>
@@ -34,7 +41,14 @@
           <span class="crd-k">关联客户</span>
           <span class="crd-v">
             <template v-if="repo.customers?.length">
-              <span v-for="c in repo.customers" :key="c.id" class="crd-chip">{{ c.name }}</span>
+              <button
+                v-for="c in repo.customers"
+                :key="c.id"
+                type="button"
+                class="crd-chip crd-chip-link"
+                :title="`查看客户「${c.name}」`"
+                @click="$emit('open-customer', c.id)"
+              >{{ c.name }}</button>
             </template>
             <span v-else class="crd-dash">—</span>
           </span>
@@ -92,40 +106,6 @@
           <pre class="crd-out-body">{{ output.output || "（无输出）" }}</pre>
         </div>
       </section>
-
-      <!-- Git（仅 git 仓库显示） -->
-      <section v-if="gitState.isGit" class="crd-sec">
-        <div class="crd-sec-head">
-          <span class="crd-sec-title">Git 提交</span>
-          <button type="button" class="crd-btn crd-btn-plain" :disabled="gitLoading" @click="loadGit">刷新</button>
-        </div>
-
-        <div v-if="gitState.error" class="crd-error">{{ gitState.error }}</div>
-        <div v-else-if="!gitState.commits.length" class="crd-empty-block">暂无提交记录</div>
-        <ul v-else class="crd-git-list">
-          <li v-for="c in gitState.commits" :key="c.hash" class="crd-git-item" :title="c.hash">
-            <span class="crd-git-hash">{{ c.shortHash }}</span>
-            <span class="crd-git-subject">{{ c.subject }}</span>
-            <span class="crd-git-meta">{{ c.author }} · {{ fmtGitDate(c.date) }}</span>
-          </li>
-        </ul>
-
-        <div class="crd-commit">
-          <textarea
-            v-model="commitMsg"
-            class="crd-commit-input"
-            rows="5"
-            placeholder="提交信息（commit message）；提交会把当前所有未提交的内容一起提交（Ctrl + Enter 提交）"
-            @keydown.ctrl.enter.prevent="submitCommit"
-          ></textarea>
-          <div class="crd-commit-ops">
-            <span class="crd-commit-tip">提交当前所有未提交的内容</span>
-            <button type="button" class="crd-btn crd-btn-primary" :disabled="committing" @click="submitCommit">
-              {{ committing ? "提交中…" : "提交" }}
-            </button>
-          </div>
-        </div>
-      </section>
     </div>
 
     <CodeCommandDialog v-model="cmdDlgShow" :repo-id="repo.id" :command="cmdEditing" @saved="loadCommands" />
@@ -140,17 +120,15 @@ import {
   listCodeCommands,
   deleteCodeCommand,
   runCodeCommand,
-  getCodeGitLog,
-  commitCodeRepo,
 } from "../../../../api/modules/code.js";
 import CodeCommandDialog from "./CodeCommandDialog.vue";
 
 const props = defineProps({
   repo: { type: Object, required: true },
-  // 外部（右上角刷新）变化时重新拉命令与 git
+  // 外部（右上角刷新）变化时重新拉命令
   refreshKey: { type: Number, default: 0 },
 });
-defineEmits(["close"]);
+defineEmits(["close", "open-project", "open-customer"]);
 
 // ===== 命令 =====
 const commands = ref([]);
@@ -205,64 +183,18 @@ async function runCmd(cmd, shell) {
   }
 }
 
-// ===== Git =====
-const gitState = ref({ isGit: false, commits: [], error: "" });
-const gitLoading = ref(false);
-const commitMsg = ref("");
-const committing = ref(false);
-
-async function loadGit() {
-  gitLoading.value = true;
-  try {
-    const res = await getCodeGitLog(props.repo.id, { silent: true });
-    if (res?.ok && res.data) {
-      gitState.value = { isGit: !!res.data.isGit, commits: res.data.commits || [], error: res.data.error || "" };
-    } else {
-      gitState.value = { isGit: false, commits: [], error: res?.error || "" };
-    }
-  } finally {
-    gitLoading.value = false;
-  }
-}
-
-async function submitCommit() {
-  if (committing.value) return;
-  const message = commitMsg.value.trim();
-  if (!message) {
-    toast("请填写提交信息", "error");
-    return;
-  }
-  committing.value = true;
-  try {
-    const res = await commitCodeRepo(props.repo.id, message, { silent: true });
-    if (res?.ok) {
-      toast("已提交");
-      commitMsg.value = "";
-      loadGit();
-    } else {
-      toast(res?.error || "提交失败", "error");
-    }
-  } finally {
-    committing.value = false;
-  }
-}
-
-// 切换仓库 / 外部刷新：重拉命令与 git，清空输出与提交信息
+// 切换仓库 / 外部刷新：重拉命令，清空输出
 watch(
   () => [props.repo?.id, props.refreshKey],
-  ([id], old) => {
+  ([id]) => {
     if (!id) return;
     commands.value = [];
     output.value = null;
-    gitState.value = { isGit: false, commits: [], error: "" };
-    commitMsg.value = "";
     loadCommands();
-    loadGit();
   },
   { immediate: true }
 );
 
-// ===== 时间格式 =====
 function fmtDateTime(iso) {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -270,19 +202,12 @@ function fmtDateTime(iso) {
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
-function fmtGitDate(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return String(iso).slice(0, 10);
-  const p = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
 </script>
 
 <style scoped>
 .crd {
-  flex: 0 0 380px;
-  width: 380px;
+  flex: 0 0 360px;
+  width: 360px;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -375,6 +300,16 @@ function fmtGitDate(iso) {
   color: var(--text-secondary);
   font-size: 11px;
 }
+.crd-chip-link {
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all var(--duration-fast, 0.14s) ease;
+}
+.crd-chip-link:hover {
+  color: var(--accent);
+  background: var(--accent-subtle, var(--bg-hover));
+}
 
 /* 区块头 */
 .crd-sec-head {
@@ -417,27 +352,11 @@ function fmtGitDate(iso) {
   border-color: #d33;
   color: #d33;
 }
-.crd-btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-.crd-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.06);
-}
 .crd-empty-block {
   padding: 14px 0;
   text-align: center;
   font-size: 12px;
   color: var(--text-tertiary);
-}
-.crd-error {
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--bg-hover);
-  font-size: 11.5px;
-  color: var(--status-delay-text, #b45309);
-  word-break: break-all;
 }
 
 /* 命令列表 */
@@ -549,82 +468,5 @@ function fmtGitDate(iso) {
   color: var(--text);
   white-space: pre-wrap;
   word-break: break-all;
-}
-
-/* Git */
-.crd-git-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 240px;
-  overflow-y: auto;
-}
-.crd-git-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--border-light);
-  font-size: 11.5px;
-}
-.crd-git-item:last-child {
-  border-bottom: none;
-}
-.crd-git-hash {
-  flex: none;
-  font-family: Consolas, "Courier New", monospace;
-  color: var(--text-tertiary);
-}
-.crd-git-subject {
-  flex: 1 1 100%;
-  min-width: 0;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.crd-git-meta {
-  flex: 1 1 100%;
-  font-size: 10.5px;
-  color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
-}
-.crd-commit {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
-}
-.crd-commit-input {
-  width: 100%;
-  min-height: 112px;
-  box-sizing: border-box;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg-card);
-  color: var(--text);
-  font-size: 12.5px;
-  font-family: inherit;
-  line-height: 1.5;
-  resize: vertical;
-  outline: none;
-}
-.crd-commit-input:focus {
-  border-color: var(--accent);
-}
-.crd-commit-ops {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.crd-commit-tip {
-  font-size: 11px;
-  color: var(--text-tertiary);
 }
 </style>

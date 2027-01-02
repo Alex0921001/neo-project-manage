@@ -27,25 +27,43 @@
       <button type="button" class="code-empty-btn" @click="pickAndRegister">登记第一个代码目录</button>
     </div>
 
-    <!-- 卡片区 + 详情列 -->
+    <!-- 卡片区（含搜索/项目集筛选）+ 详情列 -->
     <div v-else class="code-main">
-      <div class="code-cards">
-        <CodeRepoCard
-          v-for="r in repos"
-          :key="r.id"
-          :repo="r"
-          :active="r.id === activeId"
-          @select="selectRepo(r)"
-          @contextmenu="openMenu($event, r)"
-        />
-        <div v-if="loading && !repos.length" class="code-loading">加载中…</div>
+      <div class="code-left">
+        <!-- 左侧筛选条：别名/路径搜索 + 项目集下拉筛选 -->
+        <div class="code-filter">
+          <div class="code-search">
+            <svg class="code-search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
+            <input v-model="keyword" class="code-search-input" placeholder="搜索仓库别名 / 路径..." />
+            <button v-if="keyword" class="code-search-clear" title="清空" @click="keyword = ''">×</button>
+          </div>
+          <el-select v-model="filterSet" class="code-set-filter" clearable placeholder="全部项目集" style="width: 180px">
+            <el-option v-for="s in setOptions" :key="s.id" :label="s.name" :value="s.id" />
+          </el-select>
+        </div>
+        <div class="code-cards">
+          <CodeRepoCard
+            v-for="r in filteredRepos"
+            :key="r.id"
+            :repo="r"
+            :active="r.id === activeId"
+            @select="selectRepo(r)"
+            @contextmenu="openMenu($event, r)"
+          />
+          <div v-if="loading && !repos.length" class="code-loading">加载中…</div>
+          <div v-else-if="repos.length && !filteredRepos.length" class="code-loading">没有匹配的代码仓库</div>
+        </div>
       </div>
       <CodeRepoDetail
         v-if="activeRepo"
         :repo="activeRepo"
         :refresh-key="detailKey"
         @close="activeId = ''"
+        @open-project="$emit('open-project', $event)"
+        @open-customer="$emit('open-customer', $event)"
       />
+      <!-- Git 单独一列：仅当前仓库是 git 仓库时显示（非 git 不渲染） -->
+      <CodeGitPanel v-if="activeRepo" :repo="activeRepo" :refresh-key="detailKey" />
     </div>
 
     <!-- 拖拽遮罩 -->
@@ -57,6 +75,7 @@
     <teleport to="body">
       <div v-if="menu.show" class="code-cxt" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @click.stop>
         <div class="code-cxt-item" @click="menuAction('open')">打开文件夹</div>
+        <div class="code-cxt-item" @click="menuAction('vscode')">使用 VS Code 打开</div>
         <div class="code-cxt-item" @click="menuAction('refresh')">刷新</div>
         <div class="code-cxt-item" @click="menuAction('edit')">编辑</div>
         <div class="code-cxt-item code-cxt-danger" @click="menuAction('delete')">删除</div>
@@ -73,9 +92,10 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } 
 import { Refresh } from "@element-plus/icons-vue";
 import { toast } from "../../toast.js";
 import { confirmDialog } from "../../utils/confirm.js";
-import { listCodeRepos, deleteCodeRepo, openCodeFolder } from "../../api/modules/code.js";
+import { listCodeRepos, deleteCodeRepo, openCodeFolder, openCodeInVscode } from "../../api/modules/code.js";
 import CodeRepoCard from "./components/code/CodeRepoCard.vue";
 import CodeRepoDetail from "./components/code/CodeRepoDetail.vue";
+import CodeGitPanel from "./components/code/CodeGitPanel.vue";
 import CodeRegisterDialog from "./components/code/CodeRegisterDialog.vue";
 import CodeRepoEditDialog from "./components/code/CodeRepoEditDialog.vue";
 
@@ -83,11 +103,30 @@ const props = defineProps({
   // 从客户详情「代码仓库」页签跳转过来时携带：定位并选中该仓库
   focusId: { type: String, default: "" },
 });
+const emit = defineEmits(["open-project", "open-customer"]);
 
 const repos = ref([]);
 const loading = ref(false);
 const activeId = ref("");
 const detailKey = ref(0);
+// 左侧筛选：别名/路径搜索 + 项目集下拉（选项由已登记仓库的项目集去重得出）
+const keyword = ref("");
+const filterSet = ref("");
+const setOptions = computed(() => {
+  const map = new Map();
+  for (const r of repos.value) {
+    if (r.projectSetId && !map.has(r.projectSetId)) map.set(r.projectSetId, r.projectSetName || r.projectSetId);
+  }
+  return [...map.entries()].map(([id, name]) => ({ id, name }));
+});
+const filteredRepos = computed(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  return repos.value.filter((r) => {
+    if (filterSet.value && r.projectSetId !== filterSet.value) return false;
+    if (!kw) return true;
+    return String(r.alias || "").toLowerCase().includes(kw) || String(r.path || "").toLowerCase().includes(kw);
+  });
+});
 
 const activeRepo = computed(() => repos.value.find((r) => r.id === activeId.value) || null);
 const existingPaths = computed(() => repos.value.map((r) => r.path));
@@ -210,6 +249,9 @@ async function menuAction(action) {
   if (action === "open") {
     const res = await openCodeFolder(repo.path);
     if (!res?.ok) toast(res?.error || "打开文件夹失败", "error");
+  } else if (action === "vscode") {
+    const res = await openCodeInVscode(repo.id, { silent: true });
+    if (!res?.ok) toast(res?.error || "打开 VS Code 失败", "error");
   } else if (action === "refresh") {
     await load();
     if (activeId.value === repo.id) detailKey.value += 1;
@@ -356,6 +398,70 @@ onBeforeUnmount(() => {
   min-height: 0;
   display: flex;
   gap: 14px;
+}
+/* 左列：筛选条 + 卡片网格 */
+.code-left {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.code-filter {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.code-search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.code-search-icon {
+  position: absolute;
+  left: 9px;
+  color: var(--text-tertiary);
+  pointer-events: none;
+}
+.code-search-input {
+  width: 100%;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 26px 0 28px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+}
+.code-search-input:focus {
+  border-color: var(--accent);
+}
+.code-search-clear {
+  position: absolute;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.code-search-clear:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.code-set-filter {
+  flex: none;
 }
 .code-cards {
   flex: 1;

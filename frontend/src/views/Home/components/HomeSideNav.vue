@@ -66,9 +66,9 @@ const tabItems = computed(() => [
   { key: "inbox", label: "临时任务", tip: "临时任务（不归属任何项目）", icon: Memo },
   { key: "all", label: "全部项目", tip: "全部项目", icon: Folder },
   { key: "customer", label: "客户管理", tip: "客户管理", icon: User },
-  { key: "kb", label: "知识库", tip: "知识库", icon: Reading },
+  { key: "kb", label: "知识管理", tip: "知识管理", icon: Reading },
   { key: "dict", label: "字典管理", tip: "字典管理", icon: Collection },
-  { key: "code", label: "代码管理", tip: "代码管理", icon: Cpu },
+  { key: "code", label: "代码仓库", tip: "代码仓库", icon: Cpu },
   { key: "settings", label: "设置", tip: "设置", icon: Setting },
 ]);
 

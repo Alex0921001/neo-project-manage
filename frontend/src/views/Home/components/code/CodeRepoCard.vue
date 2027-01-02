@@ -1,5 +1,5 @@
 <template>
-  <!-- 代码仓库小卡片：点击选中（右侧出详情列），右键出菜单 -->
+  <!-- 代码仓库小卡片（简化展示：仓库别名 + 项目集 + 路径）；点击选中（右侧出详情列），右键出菜单 -->
   <article
     class="crc"
     :class="{ active }"
@@ -7,43 +7,20 @@
     @click="$emit('select')"
     @contextmenu.prevent="$emit('contextmenu', $event)"
   >
-    <div class="crc-alias">{{ repo.alias }}</div>
-    <div class="crc-path" :title="repo.path">{{ repo.path }}</div>
-
-    <div v-if="hasTags" class="crc-tags">
-      <span v-if="repo.projectSetName" class="crc-tag crc-tag-set" :title="`项目集：${repo.projectSetName}`">{{ repo.projectSetName }}</span>
-      <span v-for="p in repo.projects" :key="'p' + p.id" class="crc-tag crc-tag-proj" :title="`项目：${p.name}`">{{ p.name }}</span>
-      <span v-for="c in repo.customers" :key="'c' + c.id" class="crc-tag crc-tag-cust" :title="`客户：${c.name}`">{{ c.name }}</span>
+    <div class="crc-top">
+      <span class="crc-alias" :title="repo.alias">{{ repo.alias }}</span>
+      <span v-if="repo.projectSetName" class="crc-tag" :title="`项目集：${repo.projectSetName}`">{{ repo.projectSetName }}</span>
     </div>
-
-    <div v-if="repo.remark" class="crc-remark" :title="repo.remark">{{ repo.remark }}</div>
-
-    <div class="crc-time">{{ timeText }}</div>
+    <div class="crc-path" :title="repo.path">{{ repo.path }}</div>
   </article>
 </template>
 
 <script setup>
-import { computed } from "vue";
-
-const props = defineProps({
+defineProps({
   repo: { type: Object, required: true },
   active: { type: Boolean, default: false },
 });
 defineEmits(["select", "contextmenu"]);
-
-const hasTags = computed(() =>
-  !!(props.repo.projectSetName || props.repo.projects?.length || props.repo.customers?.length)
-);
-
-const timeText = computed(() => fmtDateTime(props.repo.createdAt));
-
-function fmtDateTime(iso) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return String(iso);
-  const p = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
 </script>
 
 <style scoped>
@@ -67,10 +44,30 @@ function fmtDateTime(iso) {
   border-color: var(--accent);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
 }
+.crc-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .crc-alias {
+  flex: 1;
+  min-width: 0;
   font-size: 13.5px;
   font-weight: 700;
   color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crc-tag {
+  flex: none;
+  max-width: 45%;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: 10.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -82,38 +79,5 @@ function fmtDateTime(iso) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.crc-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 2px;
-}
-.crc-tag {
-  max-width: 140px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--bg-hover);
-  color: var(--text-secondary);
-  font-size: 10.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.crc-tag-set {
-  background: var(--accent-subtle, var(--bg-hover));
-  color: var(--text);
-}
-.crc-remark {
-  font-size: 11.5px;
-  color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.crc-time {
-  font-size: 10.5px;
-  color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
 }
 </style>
